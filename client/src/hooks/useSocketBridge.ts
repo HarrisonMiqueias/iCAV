@@ -81,7 +81,10 @@ export function useSocketBridge() {
       const store = useGameStore.getState()
       if (store.status === 'joining') {
         store.setError(
-          `Servidor indisponível em ${SERVER_URL}. Rode "npm run dev" na pasta /server e tente novamente.`
+          `Servidor indisponível em ${SERVER_URL}. ` +
+            (import.meta.env.DEV
+              ? 'Rode "npm run dev" na pasta /server e tente novamente.'
+              : 'Confira se o serviço do Render está no ar e se VITE_SERVER_URL foi definido no build — depois refaça o deploy.')
         )
         store.setStatus('idle')
       }
