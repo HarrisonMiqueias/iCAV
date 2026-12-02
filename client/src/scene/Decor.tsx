@@ -93,26 +93,6 @@ function Stool({ position }: { position: [number, number, number] }) {
   )
 }
 
-/** Tapete redondo no centro do escritório: cor sem bloquear a passagem. */
-function Rug() {
-  return (
-    <group position={[0, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh receiveShadow>
-        <circleGeometry args={[2.6, 48]} />
-        <meshStandardMaterial color="#7ea3c1" roughness={1} />
-      </mesh>
-      <mesh position={[0, 0.002, 0]}>
-        <ringGeometry args={[2.1, 2.35, 48]} />
-        <meshStandardMaterial color="#f7e8d3" roughness={1} />
-      </mesh>
-      <mesh position={[0, 0.004, 0]}>
-        <circleGeometry args={[2.1, 48]} />
-        <meshStandardMaterial color="#a4bfd4" roughness={1} />
-      </mesh>
-    </group>
-  )
-}
-
 /** Quadros coloridos na parede interna da sala de reunião. */
 function WallArt() {
   const frames: Array<{
@@ -151,7 +131,6 @@ export function Decor() {
       <Plant position={[9.35, 0, 9.35]} />
       <Plant position={[-9.35, 0, 9.35]} />
 
-      <Rug />
       <WallArt />
 
       <CoffeeMachine />
