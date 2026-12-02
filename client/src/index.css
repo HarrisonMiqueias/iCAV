@@ -14,8 +14,8 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  background: #f8ead8;
-  color: #4a3a2f;
+  background: #eedcc6;
+  color: #42332a;
   font-family: theme('fontFamily.sans');
   -webkit-font-smoothing: antialiased;
 }
@@ -27,15 +27,15 @@ body {
   background:
     radial-gradient(
       1100px 620px at 72% 8%,
-      rgba(255, 236, 190, 0.95) 0%,
-      rgba(255, 236, 190, 0) 62%
+      rgba(255, 226, 168, 0.92) 0%,
+      rgba(255, 226, 168, 0) 62%
     ),
     radial-gradient(
       900px 520px at 12% 92%,
-      rgba(180, 215, 185, 0.6) 0%,
-      rgba(180, 215, 185, 0) 60%
+      rgba(150, 190, 150, 0.5) 0%,
+      rgba(150, 190, 150, 0) 60%
     ),
-    linear-gradient(180deg, #fdf6e9 0%, #f8e3c9 55%, #efcfab 100%);
+    linear-gradient(180deg, #f6e6cf 0%, #eccfa8 55%, #d9b182 100%);
 }
 
 /* O canvas precisa ocupar tudo e não deve capturar o "arrastar" do mobile
@@ -51,11 +51,11 @@ canvas {
    -------------------------------------------------------------------------- */
 @layer components {
   .glass {
-    @apply rounded-2xl border border-white/70 bg-white/70 text-stone-800 shadow-2xl shadow-stone-900/10 backdrop-blur-xl;
+    @apply rounded-2xl border border-white/70 bg-white/80 text-stone-800 shadow-2xl shadow-stone-900/15 backdrop-blur-xl;
   }
 
   .glass-soft {
-    @apply rounded-xl border border-white/60 bg-white/50 text-stone-700 backdrop-blur-md;
+    @apply rounded-xl border border-white/60 bg-white/60 text-stone-700 backdrop-blur-md;
   }
 
   .icon-button {

@@ -35,23 +35,25 @@ export function GameCanvas() {
         // aparecer atrás da cena.
         alpha: true,
         powerPreference: 'high-performance',
+        // Expoe um pouco menos a cena para as cores não ficarem lavadas.
+        toneMappingExposure: 0.92,
       }}
       className="absolute inset-0"
     >
-      <fog attach="fog" args={[COLORS.background, 65, 150]} />
+      <fog attach="fog" args={[COLORS.background, 58, 140]} />
 
       <CameraRig />
 
       {/* ------------------------------------------------------------------ */}
       {/* Iluminação                                                          */}
       {/* ------------------------------------------------------------------ */}
-      <hemisphereLight args={['#fff4e2', '#c9a87c', 0.9]} />
-      <ambientLight intensity={0.4} />
+      <hemisphereLight args={['#ffeed6', '#9c7a52', 0.78]} />
+      <ambientLight intensity={0.3} />
 
       <directionalLight
         position={[12, 18, 10]}
-        intensity={1.45}
-        color="#fff2dc"
+        intensity={1.35}
+        color="#fff0d4"
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-15}
@@ -62,24 +64,24 @@ export function GameCanvas() {
         shadow-camera-far={70}
         shadow-bias={-0.00035}
       />
-      <directionalLight position={[-12, 10, -8]} intensity={0.35} color="#ffd9b8" />
+      <directionalLight position={[-12, 10, -8]} intensity={0.28} color="#ffcf9f" />
 
       {/* Luz quente na área do café */}
       <pointLight
         position={[5.5, 3.2, 5.5]}
-        intensity={7}
+        intensity={6.5}
         distance={13}
         decay={2}
-        color="#ffb266"
+        color="#ffab5e"
       />
 
       {/* Luz lilás suave na sala de reunião, para diferenciar as zonas */}
       <pointLight
         position={[-5.5, 3, -5.5]}
-        intensity={4}
+        intensity={3.5}
         distance={10}
         decay={2}
-        color="#c7b6f2"
+        color="#b8a2e8"
       />
 
       <Suspense fallback={null}>

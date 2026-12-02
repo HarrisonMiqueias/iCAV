@@ -108,14 +108,14 @@ export function Ground() {
       {/* Chão infinito (evita "vazio" quando a câmera é girada) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.62, 0]} receiveShadow>
         <planeGeometry args={[140, 140]} />
-        <meshStandardMaterial color="#c3d9a8" roughness={1} metalness={0} />
+        <meshStandardMaterial color="#a8c489" roughness={1} metalness={0} />
       </mesh>
 
       {/* Base do escritório (dá espessura ao piso) */}
       <mesh position={[0, -0.42, 0]} receiveShadow>
         <boxGeometry args={[FLOOR_SIZE + 0.7, 0.45, FLOOR_SIZE + 0.7]} />
-        <meshStandardMaterial color="#c9a87c" roughness={0.95} metalness={0} />
-        <Edges color="#a9825a" />
+        <meshStandardMaterial color="#b78e60" roughness={0.95} metalness={0} />
+        <Edges color="#8f6a45" />
       </mesh>
 
       {/* Piso clicável */}
@@ -147,8 +147,8 @@ export function Ground() {
           >
             <boxGeometry args={[FLOOR_SIZE, 0.02, 0.05]} />
             <meshStandardMaterial
-              color="#c39a6b"
-              emissive="#c39a6b"
+              color="#ad7f52"
+              emissive="#ad7f52"
               emissiveIntensity={0.12}
             />
           </mesh>
@@ -160,8 +160,8 @@ export function Ground() {
           >
             <boxGeometry args={[0.05, 0.02, FLOOR_SIZE]} />
             <meshStandardMaterial
-              color="#c39a6b"
-              emissive="#c39a6b"
+              color="#ad7f52"
+              emissive="#ad7f52"
               emissiveIntensity={0.12}
             />
           </mesh>
@@ -180,7 +180,7 @@ export function Ground() {
             <meshStandardMaterial
               color={zone.color}
               transparent
-              opacity={0.38}
+              opacity={0.42}
               roughness={1}
               metalness={0}
               depthWrite={false}

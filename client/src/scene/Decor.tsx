@@ -99,15 +99,15 @@ function Rug() {
     <group position={[0, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <mesh receiveShadow>
         <circleGeometry args={[2.6, 48]} />
-        <meshStandardMaterial color="#8fb3cf" roughness={1} />
+        <meshStandardMaterial color="#7ea3c1" roughness={1} />
       </mesh>
       <mesh position={[0, 0.002, 0]}>
         <ringGeometry args={[2.1, 2.35, 48]} />
-        <meshStandardMaterial color="#fdf3e3" roughness={1} />
+        <meshStandardMaterial color="#f7e8d3" roughness={1} />
       </mesh>
       <mesh position={[0, 0.004, 0]}>
         <circleGeometry args={[2.1, 48]} />
-        <meshStandardMaterial color="#b6cfe0" roughness={1} />
+        <meshStandardMaterial color="#a4bfd4" roughness={1} />
       </mesh>
     </group>
   )
