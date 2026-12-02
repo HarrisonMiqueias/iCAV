@@ -15,6 +15,8 @@ export interface PlayerState {
   rotation: number
   micOn: boolean
   camOn: boolean
+  /** true enquanto o jogador compartilha a tela (só para quem está perto). */
+  screenOn: boolean
 }
 
 /** Mensagem exibida no chat lateral. */

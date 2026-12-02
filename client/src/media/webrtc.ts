@@ -14,6 +14,9 @@ import { useMediaStore } from './mediaStore'
  *   4. O áudio remoto é liberado apenas quando os jogadores estão no raio de
  *      proximidade ou na mesma zona (regra "voz por zonas"). O vídeo fica
  *      disponível para todos — é o que mostra a câmera do outro avatar.
+ *   5. O compartilhamento de tela troca a faixa de vídeo APENAS nas conexões
+ *      de quem está por perto; para os demais, a câmera continua normal.
+ *      A troca é feita com `replaceTrack`, sem renegociar o SDP.
  *
  *  Iniciador determinístico: só o lado com o menor socket.id cria a oferta.
  *  Isso evita "glare" (as duas pontas ofertando ao mesmo tempo) sem precisar
@@ -51,6 +54,27 @@ const signalQueues = new Map<string, Promise<void>>()
 
 /** Momento da última tentativa de recuperar uma conexão que falhou. */
 const lastRestart = new Map<string, number>()
+
+/**
+ * Compartilhamento de tela.
+ *
+ * O vídeo da tela substitui a câmera APENAS nas conexões de quem está no
+ * raio de proximidade/zona (ver `applyScreenRouting`). Para os demais, a
+ * câmera continua normal. Assim a tela nunca é enviada a quem está longe.
+ */
+let screenStream: MediaStream | null = null
+let screenTrack: MediaStreamTrack | null = null
+
+/** Sender de vídeo (câmera) de cada peer; trocamos a faixa por peer. */
+const videoSenders = new Map<string, RTCRtpSender>()
+
+/**
+ * Faixa preta de 1 FPS usada quando o usuário não tem câmera.
+ * Ela garante que a linha de vídeo exista desde a negociação inicial, para
+ * que o compartilhamento de tela funcione via `replaceTrack` sem renegociar.
+ */
+let placeholderTrack: MediaStreamTrack | null = null
+let placeholderStream: MediaStream | null = null
 
 // ---------------------------------------------------------------------------
 // Captura local
@@ -174,6 +198,33 @@ function isInitiator(remoteId: string): boolean {
   return selfId < remoteId
 }
 
+/**
+ * Cria (uma única vez) uma faixa de vídeo preta, usada como "espaço reservado"
+ * quando o usuário não tem câmera. Isso mantém a linha de vídeo negociada
+ * desde o início, permitindo trocar para a tela sem renegociar o SDP.
+ */
+function getPlaceholderVideoTrack(): MediaStreamTrack | null {
+  if (placeholderTrack) return placeholderTrack
+  if (typeof document === 'undefined') return null
+
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = 16
+    canvas.height = 16
+    const context = canvas.getContext('2d')
+    if (context) {
+      context.fillStyle = '#111111'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+    }
+
+    placeholderStream = canvas.captureStream(1)
+    placeholderTrack = placeholderStream.getVideoTracks()[0] ?? null
+    return placeholderTrack
+  } catch {
+    return null
+  }
+}
+
 /** Cria (ou reaproveita) a conexão com um jogador remoto. */
 function createPeer(remoteId: string): RTCPeerConnection | null {
   const existing = peers.get(remoteId)
@@ -191,7 +242,19 @@ function createPeer(remoteId: string): RTCPeerConnection | null {
   // Envia nossas faixas locais (se já temos permissão).
   if (localStream) {
     for (const track of localStream.getTracks()) {
-      pc.addTrack(track, localStream)
+      const sender = pc.addTrack(track, localStream)
+      if (track.kind === 'video') videoSenders.set(remoteId, sender)
+    }
+  }
+
+  // Sem câmera: reserva a linha de vídeo com uma faixa preta. O avatar não
+  // mostra a bolha (camOn = false), mas o compartilhamento de tela funciona.
+  if (!videoSenders.has(remoteId)) {
+    const fallback = getPlaceholderVideoTrack()
+    if (fallback) {
+      const stream = placeholderStream ?? new MediaStream([fallback])
+      const sender = pc.addTrack(fallback, stream)
+      videoSenders.set(remoteId, sender)
     }
   }
 
@@ -255,6 +318,7 @@ function closePeer(remoteId: string) {
   pendingIce.delete(remoteId)
   signalQueues.delete(remoteId)
   lastRestart.delete(remoteId)
+  videoSenders.delete(remoteId)
   useMediaStore.getState().removeRemoteStream(remoteId)
 }
 
@@ -386,6 +450,112 @@ export function syncPeers() {
   for (const id of [...peers.keys()]) {
     if (!wanted.has(id)) closePeer(id)
   }
+
+  // Se a tela já está sendo compartilhada, aplica o roteamento aos peers novos.
+  applyScreenRouting()
+}
+
+// ---------------------------------------------------------------------------
+// Compartilhamento de tela
+// ---------------------------------------------------------------------------
+
+/**
+ * Decide, para cada peer, se ele recebe a tela ou a câmera.
+ *
+ * Regra: a tela só é enviada para quem está na lista de conexões de
+ * proximidade/zona (`state.connections`). Para os demais, o sender continua
+ * com a faixa da câmera (ou com a faixa preta reservada).
+ *
+ * Como `replaceTrack` mantém a mesma linha de vídeo, não há renegociação.
+ */
+function applyScreenRouting() {
+  const { screenOn, connections } = useGameStore.getState()
+  const nearby = new Set(connections.map((connection) => connection.id))
+  const cameraTrack = localStream?.getVideoTracks()[0] ?? null
+  const fallbackTrack = cameraTrack ?? getPlaceholderVideoTrack()
+
+  for (const [remoteId, sender] of videoSenders) {
+    const shouldSendScreen = screenOn && nearby.has(remoteId)
+    const target = shouldSendScreen ? screenTrack : fallbackTrack
+
+    if (sender.track !== target) {
+      sender.replaceTrack(target).catch(() => {
+        /* peer fechando: ignora */
+      })
+    }
+  }
+}
+
+/** Liga/desliga o compartilhamento de tela do jogador local. */
+export async function setScreenEnabled(on: boolean) {
+  if (on) {
+    if (screenTrack) return
+
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      useMediaStore
+        .getState()
+        .setError(
+          'Este navegador não suporta compartilhamento de tela. Use Chrome, Edge ou Firefox atualizado.'
+        )
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 15, max: 30 } },
+        audio: false,
+      })
+      const track = stream.getVideoTracks()[0]
+      if (!track) {
+        for (const item of stream.getTracks()) item.stop()
+        throw Object.assign(new Error('Sem faixa de vídeo'), {
+          name: 'NotFoundError',
+        })
+      }
+
+      screenStream = stream
+      screenTrack = track
+
+      // O usuário pode encerrar pelo botão nativo do navegador.
+      track.addEventListener('ended', () => {
+        void setScreenEnabled(false)
+      })
+
+      useGameStore.getState().setScreenOn(true)
+      useMediaStore.getState().setScreenStream(stream)
+      useMediaStore.getState().setError(null)
+      applyScreenRouting()
+
+      const store = useGameStore.getState()
+      sendMediaState(store.micOn, store.camOn, true)
+    } catch (error) {
+      const name = (error as { name?: string } | null)?.name
+      // Cancelar o seletor de tela não é um erro que precise de aviso.
+      if (name !== 'NotAllowedError' && name !== 'AbortError') {
+        useMediaStore
+          .getState()
+          .setError(
+            'Não foi possível compartilhar a tela. Verifique a permissão do navegador e tente novamente.'
+          )
+      }
+      useGameStore.getState().setScreenOn(false)
+    }
+    return
+  }
+
+  // Parar compartilhamento: encerra as faixas e devolve a câmera aos peers.
+  if (screenStream) {
+    for (const track of screenStream.getTracks()) track.stop()
+  }
+  screenStream = null
+  screenTrack = null
+
+  useGameStore.getState().setScreenOn(false)
+  useMediaStore.getState().setScreenStream(null)
+  applyScreenRouting()
+
+  const store = useGameStore.getState()
+  sendMediaState(store.micOn, store.camOn, false)
 }
 
 // ---------------------------------------------------------------------------
@@ -404,7 +574,7 @@ export async function setMicEnabled(on: boolean) {
 
   applyLocalMediaState()
   const store = useGameStore.getState()
-  sendMediaState(store.micOn, store.camOn)
+  sendMediaState(store.micOn, store.camOn, store.screenOn)
 }
 
 /** Liga/desliga a câmera local e avisa a sala. */
@@ -418,7 +588,7 @@ export async function setCamEnabled(on: boolean) {
 
   applyLocalMediaState()
   const store = useGameStore.getState()
-  sendMediaState(store.micOn, store.camOn)
+  sendMediaState(store.micOn, store.camOn, store.screenOn)
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +602,12 @@ export function getMediaDebugSnapshot() {
           id: localStream.id,
           audio: localStream.getAudioTracks().length,
           video: localStream.getVideoTracks().length,
+        }
+      : null,
+    screen: screenStream
+      ? {
+          id: screenStream.id,
+          video: screenStream.getVideoTracks().length,
         }
       : null,
     peers: [...peers.entries()].map(([id, pc]) => ({
@@ -456,7 +632,14 @@ export function teardownMedia() {
     for (const track of localStream.getTracks()) track.stop()
     localStream = null
   }
+  if (screenStream) {
+    for (const track of screenStream.getTracks()) track.stop()
+    screenStream = null
+    screenTrack = null
+  }
   useMediaStore.getState().setLocalStream(null)
+  useMediaStore.getState().setScreenStream(null)
+  useGameStore.getState().setScreenOn(false)
 }
 
 /**
@@ -490,6 +673,11 @@ export function startWebRTC() {
   let lastIds = idsSignature(useGameStore.getState().players)
 
   const unsubscribe = useGameStore.subscribe((state, previous) => {
+    // Mudou quem está por perto: reavalia quem recebe a tela compartilhada.
+    if (state.connections !== previous.connections) {
+      applyScreenRouting()
+    }
+
     if (state.status !== previous.status) {
       lastIds = ''
       syncPeers()

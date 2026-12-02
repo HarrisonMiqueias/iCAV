@@ -75,6 +75,7 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {number} rotation
  * @property {boolean} micOn
  * @property {boolean} camOn
+ * @property {boolean} screenOn
  * @property {number} joinedAt
  */
 
@@ -241,6 +242,8 @@ io.on('connection', (socket) => {
       // Estado inicial de mídia (pode vir do cliente na reconexão).
       micOn: typeof payload?.micOn === 'boolean' ? payload.micOn : true,
       camOn: typeof payload?.camOn === 'boolean' ? payload.camOn : true,
+      screenOn:
+        typeof payload?.screenOn === 'boolean' ? payload.screenOn : false,
       joinedAt: Date.now(),
     }
 
@@ -288,9 +291,9 @@ io.on('connection', (socket) => {
   })
 
   // -------------------------------------------------------------------------
-  // ESTADO DE MICROFONE / CÂMERA
-  // Avisa os demais se o jogador está com o microfone/câmera habilitados.
-  // A mídia em si NÃO passa pelo servidor (é P2P via WebRTC).
+  // ESTADO DE MICROFONE / CÂMERA / TELA
+  // Avisa os demais se o jogador está com o microfone/câmera habilitados e
+  // se está compartilhando a tela. A mídia em si NÃO passa pelo servidor.
   // -------------------------------------------------------------------------
   socket.on('player:media', (data) => {
     const player = players.get(socket.id)
@@ -298,11 +301,13 @@ io.on('connection', (socket) => {
 
     player.micOn = Boolean(data?.micOn)
     player.camOn = Boolean(data?.camOn)
+    player.screenOn = Boolean(data?.screenOn)
 
     socket.broadcast.emit('player:media', {
       id: player.id,
       micOn: player.micOn,
       camOn: player.camOn,
+      screenOn: player.screenOn,
     })
   })
 

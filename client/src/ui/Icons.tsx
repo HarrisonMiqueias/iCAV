@@ -51,6 +51,30 @@ export function CamOffIcon({ className = 'h-4 w-4' }: IconProps) {
   )
 }
 
+export function ScreenIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8" />
+      <path d="M12 16v4" />
+      <path d="M8.5 8.5 11 11l-2.5 2.5" />
+      <path d="M13 13.5h3" />
+    </svg>
+  )
+}
+
+export function ScreenOffIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M21 12V6a2 2 0 0 0-2-2H8" />
+      <path d="M3.5 5.5A2 2 0 0 0 3 6.7V14a2 2 0 0 0 2 2h14" />
+      <path d="M8 20h8" />
+      <path d="M12 16v4" />
+      <path d="M3 3l18 18" />
+    </svg>
+  )
+}
+
 export function ChatIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>

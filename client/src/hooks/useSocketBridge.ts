@@ -45,9 +45,17 @@ export function useSocketBridge() {
       id: string
       micOn: boolean
       camOn: boolean
+      screenOn: boolean
     }) => {
       if (!payload?.id) return
-      useGameStore.getState().applyMedia(payload.id, payload.micOn, payload.camOn)
+      useGameStore
+        .getState()
+        .applyMedia(
+          payload.id,
+          payload.micOn,
+          payload.camOn,
+          payload.screenOn ?? false
+        )
     }
 
     const onPlayerLeft = (payload: { id: string }) => {
@@ -68,6 +76,7 @@ export function useSocketBridge() {
           name: store.selfName,
           micOn: store.micOn,
           camOn: store.camOn,
+          screenOn: store.screenOn,
           resume: {
             x: localState.x,
             z: localState.z,

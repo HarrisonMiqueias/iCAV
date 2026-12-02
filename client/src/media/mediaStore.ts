@@ -11,6 +11,8 @@ import { create } from 'zustand'
 interface MediaStore {
   /** Stream local (mic + câmera) usado no preview do próprio usuário. */
   localStream: MediaStream | null
+  /** Stream de compartilhamento de tela do próprio usuário (se ativo). */
+  screenStream: MediaStream | null
   /** Streams remotos indexados pelo id do jogador. */
   remoteStreams: Record<string, MediaStream>
   /** Erros de permissão/dispositivo, exibidos em um toast. */
@@ -19,6 +21,7 @@ interface MediaStore {
   audioBlocked: boolean
 
   setLocalStream: (stream: MediaStream | null) => void
+  setScreenStream: (stream: MediaStream | null) => void
   setRemoteStream: (id: string, stream: MediaStream | null) => void
   removeRemoteStream: (id: string) => void
   setError: (error: string | null) => void
@@ -27,11 +30,14 @@ interface MediaStore {
 
 export const useMediaStore = create<MediaStore>((set) => ({
   localStream: null,
+  screenStream: null,
   remoteStreams: {},
   error: null,
   audioBlocked: false,
 
   setLocalStream: (localStream) => set({ localStream }),
+
+  setScreenStream: (screenStream) => set({ screenStream }),
 
   setRemoteStream: (id, stream) =>
     set((state) => {

@@ -35,6 +35,8 @@ interface GameStore {
   unread: number
   micOn: boolean
   camOn: boolean
+  /** true enquanto o jogador local compartilha a tela. */
+  screenOn: boolean
   /** Mensagem de erro exibida na tela inicial. */
   error: string | null
 
@@ -44,7 +46,12 @@ interface GameStore {
   setError: (error: string | null) => void
   enterRoom: (self: PlayerState, players: PlayerState[]) => void
   applyMove: (id: string, x: number, z: number, rotation: number) => void
-  applyMedia: (id: string, micOn: boolean, camOn: boolean) => void
+  applyMedia: (
+    id: string,
+    micOn: boolean,
+    camOn: boolean,
+    screenOn: boolean
+  ) => void
   addPlayer: (player: PlayerState) => void
   removePlayer: (id: string) => void
   addMessage: (message: ChatMessage) => void
@@ -54,6 +61,7 @@ interface GameStore {
   setChatOpen: (open: boolean) => void
   setMicOn: (on: boolean) => void
   setCamOn: (on: boolean) => void
+  setScreenOn: (on: boolean) => void
 }
 
 function toRecord(players: PlayerState[]): Record<string, PlayerState> {
@@ -72,6 +80,7 @@ export const useGameStore = create<GameStore>((set) => ({
   unread: 0,
   micOn: true,
   camOn: true,
+  screenOn: false,
   error: null,
 
   setStatus: (status) => set({ status }),
@@ -103,6 +112,7 @@ export const useGameStore = create<GameStore>((set) => ({
         players: toRecord(players.map((p) => (p.id === self.id ? normalizedSelf : p))),
         micOn: normalizedSelf.micOn,
         camOn: normalizedSelf.camOn,
+        screenOn: normalizedSelf.screenOn ?? false,
         error: null,
         // Limpa conexões antigas (reconexão); o hook de proximidade
         // recalcula tudo no próximo tick.
@@ -129,16 +139,22 @@ export const useGameStore = create<GameStore>((set) => ({
       }
     }),
 
-  applyMedia: (id, micOn, camOn) =>
+  applyMedia: (id, micOn, camOn, screenOn) =>
     set((state) => {
       const player = state.players[id]
       if (!player) return {}
-      if (player.micOn === micOn && player.camOn === camOn) return {}
+      if (
+        player.micOn === micOn &&
+        player.camOn === camOn &&
+        player.screenOn === screenOn
+      ) {
+        return {}
+      }
 
       return {
         players: {
           ...state.players,
-          [id]: { ...player, micOn, camOn },
+          [id]: { ...player, micOn, camOn, screenOn },
         },
       }
     }),
@@ -209,6 +225,16 @@ export const useGameStore = create<GameStore>((set) => ({
       return {
         camOn,
         players: { ...state.players, [self.id]: { ...self, camOn } },
+      }
+    }),
+
+  setScreenOn: (screenOn) =>
+    set((state) => {
+      const self = state.selfId ? state.players[state.selfId] : undefined
+      if (!self) return { screenOn }
+      return {
+        screenOn,
+        players: { ...state.players, [self.id]: { ...self, screenOn } },
       }
     }),
 }))

@@ -90,6 +90,8 @@ export function RemotePlayer({ id }: { id: string }) {
         id={player.id}
         color={player.color}
         camOn={player.camOn}
+        screenOn={player.screenOn ?? false}
+        isConnected={isConnected}
       />
       {isConnected && <ConnectedRing color={COLORS.connected} />}
     </group>

@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react'
-import { setCamEnabled, setMicEnabled } from '../media/webrtc'
+import { setCamEnabled, setMicEnabled, setScreenEnabled } from '../media/webrtc'
 import { useGameStore } from '../store'
-import { CamIcon, CamOffIcon, ChatIcon, MicIcon, MicOffIcon } from './Icons'
+import {
+  CamIcon,
+  CamOffIcon,
+  ChatIcon,
+  MicIcon,
+  MicOffIcon,
+  ScreenIcon,
+  ScreenOffIcon,
+} from './Icons'
 
 interface ControlButtonProps {
   onClick: () => void
@@ -68,6 +76,7 @@ export function BottomBar() {
   const selfName = useGameStore((state) => state.selfName)
   const micOn = useGameStore((state) => state.micOn)
   const camOn = useGameStore((state) => state.camOn)
+  const screenOn = useGameStore((state) => state.screenOn)
   const chatOpen = useGameStore((state) => state.chatOpen)
   const unread = useGameStore((state) => state.unread)
   const toggleChat = useGameStore((state) => state.toggleChat)
@@ -83,6 +92,11 @@ export function BottomBar() {
   const handleToggleCam = () => {
     // Liga/desliga a faixa real da câmera e sincroniza o estado na sala.
     void setCamEnabled(!camOn)
+  }
+
+  const handleToggleScreen = () => {
+    // A tela só é enviada para quem está no raio de proximidade/zona.
+    void setScreenEnabled(!screenOn)
   }
 
   return (
@@ -136,6 +150,23 @@ export function BottomBar() {
               <CamIcon className="h-4 w-4" />
             ) : (
               <CamOffIcon className="h-4 w-4" />
+            )}
+          </ControlButton>
+
+          <ControlButton
+            onClick={handleToggleScreen}
+            label="Tela"
+            title={
+              screenOn
+                ? 'Parar compartilhamento de tela'
+                : 'Compartilhar tela (só quem está por perto vê)'
+            }
+            active={screenOn}
+          >
+            {screenOn ? (
+              <ScreenIcon className="h-4 w-4" />
+            ) : (
+              <ScreenOffIcon className="h-4 w-4" />
             )}
           </ControlButton>
 

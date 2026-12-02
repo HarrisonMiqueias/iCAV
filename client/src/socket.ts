@@ -54,7 +54,7 @@ export function joinRoom(name: string) {
 
     socket.timeout(15000).emit(
       'player:join',
-      { name, micOn: current.micOn, camOn: current.camOn },
+      { name, micOn: current.micOn, camOn: current.camOn, screenOn: current.screenOn },
       (err: unknown) => {
         if (!err) return
         const store = useGameStore.getState()
@@ -82,10 +82,14 @@ export function sendMove(x: number, z: number, rotation: number) {
   socket.emit('player:move', { x, z, rotation })
 }
 
-/** Atualiza o estado de mic/câmera no servidor (a mídia em si vai via WebRTC). */
-export function sendMediaState(micOn: boolean, camOn: boolean) {
+/** Atualiza o estado de mic/câmera/tela no servidor (a mídia vai via WebRTC). */
+export function sendMediaState(
+  micOn: boolean,
+  camOn: boolean,
+  screenOn: boolean
+) {
   if (!socket.connected) return
-  socket.emit('player:media', { micOn, camOn })
+  socket.emit('player:media', { micOn, camOn, screenOn })
 }
 
 /** Envia uma mensagem de chat. */

@@ -5,56 +5,69 @@ import { CamOffIcon } from './Icons'
 
 /**
  * ============================================================================
- *  Prévia da própria câmera
+ *  Prévia da própria câmera / tela
  * ============================================================================
- *  Fica no canto inferior esquerdo, acima da barra de controles. O vídeo é
- *  espelhado (como um espelho) e sempre mudo — o microfone local não deve
- *  voltar pelos alto-falantes.
+ *  Fica no canto inferior esquerdo, acima da barra de controles. O vídeo da
+ *  câmera é espelhado (como um espelho) e sempre mudo — o microfone local não
+ *  deve voltar pelos alto-falantes. Quando o jogador compartilha a tela, a
+ *  prévia passa a mostrar a tela (sem espelhar).
  * ============================================================================
  */
 export function SelfPreview() {
   const localStream = useMediaStore((state) => state.localStream)
+  const screenStream = useMediaStore((state) => state.screenStream)
   const camOn = useGameStore((state) => state.camOn)
+  const screenOn = useGameStore((state) => state.screenOn)
   const self = useGameStore((state) =>
     state.selfId ? state.players[state.selfId] : undefined
   )
 
+  // Enquanto compartilha, a prévia mostra a tela; senão, a câmera.
+  const showingScreen = screenOn && Boolean(screenStream)
+  const stream = showingScreen ? screenStream : localStream
+
   // Ref callback: garante o srcObject mesmo se o <video> for remontado ao
-  // ligar/desligar a câmera.
+  // ligar/desligar a câmera ou a tela.
   const attachVideo = useCallback(
     (element: HTMLVideoElement | null) => {
       if (!element) return
 
-      if (element.srcObject !== localStream) {
-        element.srcObject = localStream
+      if (element.srcObject !== (stream ?? null)) {
+        element.srcObject = stream ?? null
       }
-      if (localStream) element.play().catch(() => {})
+      if (stream) element.play().catch(() => {})
     },
-    [localStream]
+    [stream]
   )
 
   // Sem stream não há prévia (o aviso de permissão aparece no MediaNotice).
-  if (!localStream) return null
+  if (!stream) return null
 
-  const hasVideo = localStream.getVideoTracks().length > 0
-  const showVideo = hasVideo && camOn
+  const hasVideo = stream.getVideoTracks().length > 0
+  const showVideo = showingScreen || (hasVideo && camOn)
   const name = self?.name ?? 'Você'
 
   return (
     <div
       data-self-preview
-      className="pointer-events-none fixed bottom-24 left-4 z-20 hidden w-44 overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur sm:block"
+      className={`pointer-events-none fixed bottom-24 left-4 z-20 hidden overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur sm:block ${
+        showingScreen ? 'w-64' : 'w-44'
+      }`}
     >
-      <div className="relative aspect-[4/3] bg-stone-200">
+      <div
+        className={`relative bg-stone-200 ${
+          showingScreen ? 'aspect-video' : 'aspect-[4/3]'
+        }`}
+      >
         {/* Sempre montado: o srcObject sobrevive a re-renders e ao toggle. */}
         <video
           ref={attachVideo}
           autoPlay
           playsInline
           muted
-          className={`h-full w-full -scale-x-100 object-cover ${
-            showVideo ? '' : 'opacity-0'
-          }`}
+          className={`h-full w-full ${
+            showingScreen ? 'object-contain' : '-scale-x-100 object-cover'
+          } ${showVideo ? '' : 'opacity-0'}`}
         />
 
         {!showVideo && (
@@ -73,7 +86,11 @@ export function SelfPreview() {
         <span className="truncate text-[10px] font-semibold text-stone-800">
           {name}
         </span>
-        {showVideo ? (
+        {showingScreen ? (
+          <span className="shrink-0 text-[8px] uppercase tracking-wide text-amber-600">
+            compartilhando tela
+          </span>
+        ) : showVideo ? (
           <span className="shrink-0 text-[8px] uppercase tracking-wide text-emerald-600">
             ao vivo
           </span>
