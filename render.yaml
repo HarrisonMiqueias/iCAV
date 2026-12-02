@@ -1,0 +1,21 @@
+# Blueprint do Render para o servidor Socket.io do EchoCAV.
+#
+# O client (Vite) vai para a Vercel; este arquivo cria apenas o backend, que
+# precisa de uma conexão WebSocket persistente — algo que o Vercel Functions
+# não oferece.
+#
+# Como usar: Render → New → Blueprint → selecione este repositório.
+# Depois copie a URL pública (https://SEU-SERVICO.onrender.com) e configure
+# VITE_SERVER_URL no projeto da Vercel.
+services:
+  - type: web
+    name: echocav-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

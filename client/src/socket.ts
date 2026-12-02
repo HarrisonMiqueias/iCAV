@@ -17,15 +17,24 @@ const envUrl = import.meta.env.VITE_SERVER_URL as string | undefined
 const host =
   typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost'
 
-export const SERVER_URL = envUrl ?? `http://${host}:3001`
+// Em produção o backend fica em outro domínio (ex.: Render) e a URL chega por
+// `VITE_SERVER_URL`. O fallback abaixo serve para o dev local; ele reaproveita
+// o protocolo da página para não gerar mixed content se o build rodar em HTTPS.
+const protocol =
+  typeof window !== 'undefined' && window.location.protocol === 'https:'
+    ? 'https:'
+    : 'http:'
+
+export const SERVER_URL = envUrl ?? `${protocol}//${host}:3001`
 
 export const socket = io(SERVER_URL, {
   autoConnect: false,
   reconnection: true,
   reconnectionAttempts: Infinity,
-  reconnectionDelay: 700,
-  reconnectionDelayMax: 4000,
-  timeout: 8000,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000,
+  // O plano free do Render hiberna: dê tempo para a instância acordar.
+  timeout: 20000,
 })
 
 /**
@@ -43,7 +52,7 @@ export function joinRoom(name: string) {
     // Se o usuário desistiu (voltou para a tela inicial), não faz nada.
     if (current.status !== 'joining') return
 
-    socket.timeout(6000).emit(
+    socket.timeout(15000).emit(
       'player:join',
       { name, micOn: current.micOn, camOn: current.camOn },
       (err: unknown) => {
@@ -51,7 +60,7 @@ export function joinRoom(name: string) {
         const store = useGameStore.getState()
         if (store.status === 'joining') {
           store.setError(
-            `Não foi possível entrar na sala. O servidor está rodando em ${SERVER_URL}?`
+            `Não foi possível entrar na sala (${SERVER_URL}). Se o servidor estiver hibernando no plano free do Render, aguarde ~1 minuto e tente novamente.`
           )
           store.setStatus('idle')
         }

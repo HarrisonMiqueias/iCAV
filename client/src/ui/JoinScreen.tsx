@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { MAX_NAME_LENGTH } from '../game/world'
 import { useSocketConnected } from '../hooks/useSocketConnected'
@@ -31,8 +31,21 @@ export function JoinScreen() {
 
   const trimmedName = name.trim()
   const joining = status === 'joining'
+  const [slowJoin, setSlowJoin] = useState(false)
   // `getUserMedia` exige contexto seguro (HTTPS ou localhost).
   const secureContext = typeof window === 'undefined' || window.isSecureContext
+
+  // No plano free do Render o servidor hiberna e pode levar ~1 min para
+  // acordar. Se o join demorar, avisamos em vez de deixar o usuário no escuro.
+  useEffect(() => {
+    if (!joining) {
+      setSlowJoin(false)
+      return
+    }
+
+    const timer = setTimeout(() => setSlowJoin(true), 6000)
+    return () => clearTimeout(timer)
+  }, [joining])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -147,6 +160,13 @@ export function JoinScreen() {
             )}
           </button>
 
+          {joining && slowJoin && (
+            <p className="mt-2 text-center text-[10px] leading-relaxed text-amber-300/90">
+              O servidor ainda está respondendo. No plano free do Render ele pode
+              levar até ~1 minuto para acordar na primeira conexão.
+            </p>
+          )}
+
           <p className="mt-2.5 text-center text-[10px] leading-relaxed text-slate-500">
             O navegador vai pedir acesso ao microfone e à câmera. Você pode
             negar e continuar usando só o chat de texto.
@@ -162,7 +182,7 @@ export function JoinScreen() {
               {connected ? 'Servidor conectado' : 'Conectando ao servidor...'}
             </span>
             <span className="truncate font-mono text-[9px] text-slate-600">
-              {SERVER_URL.replace('http://', '')}
+              {SERVER_URL.replace(/^https?:\/\//, '')}
             </span>
           </div>
 

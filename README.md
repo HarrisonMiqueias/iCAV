@@ -52,6 +52,9 @@ O Vite abre em `http://localhost:5173`.
 > Acessar `http://192.168.x.x:5173` de outro dispositivo bloqueia mic/câmera
 > (o app mostra um aviso). Nesse caso, use um túnel HTTPS (ngrok, Cloudflare
 > Tunnel etc.) ou configure TLS no Vite/Express.
+>
+> **Produção:** o client na Vercel precisa de `VITE_SERVER_URL` apontando para
+> o backend (veja a seção 8).
 
 ### Build de produção (opcional)
 
@@ -67,6 +70,7 @@ npm run preview
 
 ```
 EchoCAV/
+├── render.yaml               # blueprint: deploy do servidor no Render
 ├── server/
 │   ├── package.json
 │   └── src/index.js          # Express + Socket.io + estado dos jogadores
@@ -195,9 +199,68 @@ EchoCAV/
 ## 7. Limitações conhecidas (MVP)
 
 - Estado em memória no servidor: reiniciar o processo derruba a sala.
+- No plano free do Render o servidor hiberna após inatividade; a primeira
+  conexão pode levar ~1 minuto (o app avisa e o Socket.io reconecta sozinho).
 - Sem autenticação, sem persistência e sem gravação.
 - Conexões P2P usam apenas STUN público; redes com NAT simétrico exigem TURN.
 - Sala pequena: uma `RTCPeerConnection` por par. Para dezenas de jogadores,
   seria necessário um SFU (LiveKit, mediasoup etc.).
 - A colisão usa AABBs e movimento eixo a eixo (sem pathfinding por grafo);
   é suficiente para salas abertas e desliza bem nas paredes.
+
+---
+
+## 8. Deploy: client na Vercel + servidor no Render
+
+O client é estático e vai bem na Vercel. O servidor **não pode ir para a
+Vercel**: as funções serverless não mantêm conexão WebSocket nem o estado da
+sala. Por isso o Socket.io fica no Render.
+
+### 8.1 Servidor no Render
+
+1. No Render: **New → Blueprint** e selecione este repositório. O
+   [`render.yaml`](./render.yaml) já cria o web service com root `server`,
+   build `npm ci`, start `npm start` e health check em `/health`.
+   (Alternativa manual: **New → Web Service**, com esses mesmos valores.)
+2. Quando o deploy terminar, anote a URL pública, por exemplo
+   `https://echocav-server.onrender.com`.
+3. Confirme: abra `https://echocav-server.onrender.com/health` — deve
+   responder `{"ok":true,"players":0}`.
+
+> O plano free hiberna após ~15 min sem acesso. A primeira conexão depois
+> disso pode levar ~1 minuto; a tela de entrada avisa e o Socket.io reconecta
+> sozinho.
+
+### 8.2 Client na Vercel
+
+1. Na Vercel: **Add New → Project** e importe o repositório.
+2. **Root Directory:** `client` (importante — a raiz do repo não é o app).
+3. Framework: **Vite** (detectado). Build: `npm run build`. Output: `dist`.
+4. Em **Environment Variables**, adicione:
+   ```
+   VITE_SERVER_URL = https://echocav-server.onrender.com
+   ```
+5. Faça o deploy.
+
+> O Vite embute `VITE_SERVER_URL` no bundle em tempo de build. Se trocar a URL
+> do backend, é preciso **redeploy** (não basta salvar a variável).
+
+### 8.3 Checklist de validação
+
+- [ ] `https://SEU-SERVICO.onrender.com/health` responde em **HTTPS**.
+- [ ] `VITE_SERVER_URL` começa com `https://` (com `http://` o navegador
+      bloqueia por mixed content).
+- [ ] Duas abas no domínio da Vercel: os avatares aparecem, o vídeo do outro
+      carrega e o áudio libera ao chegar perto.
+- [ ] O navegador pede permissão de mic/câmera (a Vercel já entrega HTTPS).
+- [ ] Se o vídeo não conectar entre redes diferentes, configure um **TURN**
+      em `ICE_SERVERS` (`client/src/media/webrtc.ts`) — STUN sozinho não
+      atravessa NAT simétrico.
+
+### 8.4 Custos e limites
+
+- Vercel Hobby + Render free atendem este MVP, com a hibernação citada.
+- A sala vive na memória de **uma** instância do Render; não escale para
+  múltiplas instâncias sem um adaptador de estado (ex.: Redis) — cada uma
+  teria jogadores diferentes.
+- WebRTC é P2P: a Vercel/Render só transportam a sinalização, não a mídia.
