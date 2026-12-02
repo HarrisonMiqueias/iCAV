@@ -1,0 +1,71 @@
+/**
+ * Tipos compartilhados entre UI (React) e cena 3D (React Three Fiber).
+ */
+
+/** Estado de um jogador, exatamente como trafega pelo Socket.io. */
+export interface PlayerState {
+  id: string
+  name: string
+  color: string
+  /** Posição no eixo X do mundo (o piso vai de -10 a +10). */
+  x: number
+  /** Posição no eixo Z do mundo (o piso vai de -10 a +10). */
+  z: number
+  /** Rotação em radianos no eixo Y (0 = olhando para +Z). */
+  rotation: number
+  micOn: boolean
+  camOn: boolean
+}
+
+/** Mensagem exibida no chat lateral. */
+export interface ChatMessage {
+  id: string
+  /** true para mensagens automáticas ("Fulano entrou na sala"). */
+  system?: boolean
+  playerId?: string
+  name: string
+  color?: string
+  text: string
+  ts: number
+}
+
+/** Motivo pelo qual dois jogadores estão "conectados". */
+export type ConnectionReason = 'near' | 'zone'
+
+/** Uma conexão de proximidade exibida na UI. */
+export interface Connection {
+  id: string
+  name: string
+  reason: ConnectionReason
+  /** Texto auxiliar: distância ("1,8 m") ou nome da zona. */
+  detail: string
+}
+
+/** Zona privada demarcada no piso. */
+export interface Zone {
+  id: string
+  name: string
+  /** Cor principal (usada no piso e no anel). */
+  color: string
+  /** Cor clara para bordas/labels. */
+  accent: string
+  x: number
+  z: number
+  width: number
+  depth: number
+}
+
+/** Parede/obstáculo com colisão AABB. */
+export interface Wall {
+  x: number
+  z: number
+  width: number
+  depth: number
+  height: number
+  color?: string
+  /**
+   * Defina false para usar o volume apenas como colisor (ex.: vasos de
+   * planta, que têm geometria própria em `Decor.tsx`).
+   */
+  visible?: boolean
+}

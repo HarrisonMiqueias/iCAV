@@ -1,0 +1,20 @@
+{
+  "name": "echocav-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor multiplayer (Express + Socket.io) do EchoCAV",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

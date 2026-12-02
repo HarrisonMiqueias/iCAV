@@ -1,0 +1,34 @@
+import { useProximity } from '../hooks/useProximity'
+import { RemoteAudioMixer } from '../media/RemoteAudio'
+import { useWebRTC } from '../media/useWebRTC'
+import { GameCanvas } from '../scene/GameCanvas'
+import { BottomBar } from './BottomBar'
+import { ChatPanel } from './ChatPanel'
+import { ConnectionsPanel } from './ConnectionsPanel'
+import { MediaNotice } from './MediaNotice'
+import { RoomHud } from './RoomHud'
+import { SelfPreview } from './SelfPreview'
+
+/**
+ * Tela principal do jogo: canvas 3D + camadas de interface.
+ * A proximidade é calculada aqui (enquanto a sessão está online) e o WebRTC
+ * é ligado/desligado junto com esta tela.
+ */
+export function GameView() {
+  useProximity()
+  useWebRTC()
+
+  return (
+    <div className="absolute inset-0">
+      <GameCanvas />
+      <RoomHud />
+      <ConnectionsPanel />
+      <SelfPreview />
+      <BottomBar />
+      <ChatPanel />
+      <MediaNotice />
+      {/* Elementos <audio> invisíveis: som dos jogadores remotos. */}
+      <RemoteAudioMixer />
+    </div>
+  )
+}

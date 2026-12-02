@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* --------------------------------------------------------------------------
+   Base
+   -------------------------------------------------------------------------- */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #050a14;
+  color: #e2e8f0;
+  font-family: theme('fontFamily.sans');
+  -webkit-font-smoothing: antialiased;
+}
+
+/* O canvas precisa ocupar tudo e não deve capturar o "arrastar" do mobile
+   como scroll da página. */
+canvas {
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+/* --------------------------------------------------------------------------
+   Componentes utilitários
+   -------------------------------------------------------------------------- */
+@layer components {
+  .glass {
+    @apply rounded-2xl border border-white/10 bg-slate-950/70 shadow-2xl shadow-black/40 backdrop-blur-xl;
+  }
+
+  .glass-soft {
+    @apply rounded-xl border border-white/10 bg-white/5 backdrop-blur-md;
+  }
+
+  .icon-button {
+    @apply flex h-12 w-12 items-center justify-center rounded-full border border-white/10
+      bg-white/5 text-slate-200 transition-all duration-150
+      hover:-translate-y-0.5 hover:bg-white/10 active:translate-y-0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Scrollbar discreta (chat)
+   -------------------------------------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Remove o outline azul padrão do Chrome em elementos focados via mouse,
+   mantendo acessibilidade no teclado. */
+button:focus:not(:focus-visible),
+input:focus:not(:focus-visible) {
+  outline: none;
+}

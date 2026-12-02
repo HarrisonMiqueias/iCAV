@@ -1,0 +1,112 @@
+import { useEffect } from 'react'
+import { localState } from '../game/localState'
+import { socket, SERVER_URL } from '../socket'
+import { useGameStore } from '../store'
+import type { ChatMessage, PlayerState } from '../types'
+
+interface InitPayload {
+  self: PlayerState
+  players: PlayerState[]
+}
+
+/**
+ * ============================================================================
+ *  Ponte Socket.io -> Store
+ * ============================================================================
+ *  Registra os listeners uma única vez (App monta este hook) e mantém o store
+ *  sincronizado com o servidor. Também cuida da reconexão automática:
+ *  se o socket cair e voltar, reenviamos o `player:join` com o mesmo nome.
+ * ============================================================================
+ */
+export function useSocketBridge() {
+  useEffect(() => {
+    const onInit = (payload: InitPayload) => {
+      if (!payload?.self) return
+      useGameStore.getState().enterRoom(payload.self, payload.players ?? [])
+    }
+
+    const onPlayerJoined = (payload: { player: PlayerState }) => {
+      if (payload?.player) useGameStore.getState().addPlayer(payload.player)
+    }
+
+    const onPlayerMoved = (payload: {
+      id: string
+      x: number
+      z: number
+      rotation: number
+    }) => {
+      if (!payload?.id) return
+      useGameStore
+        .getState()
+        .applyMove(payload.id, payload.x, payload.z, payload.rotation)
+    }
+
+    const onPlayerMedia = (payload: {
+      id: string
+      micOn: boolean
+      camOn: boolean
+    }) => {
+      if (!payload?.id) return
+      useGameStore.getState().applyMedia(payload.id, payload.micOn, payload.camOn)
+    }
+
+    const onPlayerLeft = (payload: { id: string }) => {
+      if (payload?.id) useGameStore.getState().removePlayer(payload.id)
+    }
+
+    const onChatMessage = (message: ChatMessage) => {
+      if (message?.id) useGameStore.getState().addMessage(message)
+    }
+
+    // Reconexão: o servidor já removeu este jogador quando o socket caiu,
+    // então entramos novamente com o nome salvo, a posição atual e o
+    // estado de mic/câmera.
+    const onConnect = () => {
+      const store = useGameStore.getState()
+      if (store.status === 'online' && store.selfName) {
+        socket.emit('player:join', {
+          name: store.selfName,
+          micOn: store.micOn,
+          camOn: store.camOn,
+          resume: {
+            x: localState.x,
+            z: localState.z,
+            rotation: localState.rotation,
+          },
+        })
+      }
+    }
+
+    const onConnectError = () => {
+      const store = useGameStore.getState()
+      if (store.status === 'joining') {
+        store.setError(
+          `Servidor indisponível em ${SERVER_URL}. Rode "npm run dev" na pasta /server e tente novamente.`
+        )
+        store.setStatus('idle')
+      }
+    }
+
+    socket.on('init', onInit)
+    socket.on('player:joined', onPlayerJoined)
+    socket.on('player:moved', onPlayerMoved)
+    socket.on('player:media', onPlayerMedia)
+    socket.on('player:left', onPlayerLeft)
+    socket.on('chat:message', onChatMessage)
+    socket.on('connect', onConnect)
+    socket.on('connect_error', onConnectError)
+
+    if (!socket.connected) socket.connect()
+
+    return () => {
+      socket.off('init', onInit)
+      socket.off('player:joined', onPlayerJoined)
+      socket.off('player:moved', onPlayerMoved)
+      socket.off('player:media', onPlayerMedia)
+      socket.off('player:left', onPlayerLeft)
+      socket.off('chat:message', onChatMessage)
+      socket.off('connect', onConnect)
+      socket.off('connect_error', onConnectError)
+    }
+  }, [])
+}

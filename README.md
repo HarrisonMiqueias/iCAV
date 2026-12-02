@@ -1,1 +1,203 @@
-# EchoCAV
+# EchoCAV — Escritório virtual isométrico (MVP)
+
+MVP de um escritório virtual inspirado no Gather, com:
+
+- Piso 20×20 em grade e câmera **ortográfica isométrica** (Three.js + React Three Fiber).
+- **Zonas privadas** demarcadas (Sala de Reunião e Área de Café) e paredes com colisão.
+- **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada.
+- Movimento por **WASD/setas** e **clique no chão** (com deslize em paredes e rotação suave).
+- **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
+- **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. O vídeo aparece em uma bolha sobre o avatar remoto; o áudio é liberado por **proximidade/zona**.
+- **Proximidade**: anel brilhante nos avatares e painel "Conectado com…" quando dois jogadores estão perto **ou** na mesma zona privada.
+- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera** e **chat lateral**.
+
+---
+
+## 1. Requisitos
+
+- Node.js 18+ (testado com Node 22)
+- npm 9+
+
+## 2. Instalação
+
+Abra **dois terminais** na raiz do projeto.
+
+### Terminal 1 — servidor
+
+```bash
+cd server
+npm install
+npm run dev
+```
+
+O servidor sobe em `http://localhost:3001` (health check em `/health`).
+
+### Terminal 2 — client
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+O Vite abre em `http://localhost:5173`.
+
+> Para testar o multiplayer, abra a mesma URL em duas abas (ou em outra
+> máquina da rede usando o IP do host). Cada aba digita um nome diferente.
+>
+> **Permissões:** ao entrar, o navegador pede acesso ao microfone e à câmera.
+> Se você negar, o app continua funcionando com avatar e chat de texto.
+>
+> **Rede local:** `getUserMedia` só funciona em **HTTPS** ou em `localhost`.
+> Acessar `http://192.168.x.x:5173` de outro dispositivo bloqueia mic/câmera
+> (o app mostra um aviso). Nesse caso, use um túnel HTTPS (ngrok, Cloudflare
+> Tunnel etc.) ou configure TLS no Vite/Express.
+
+### Build de produção (opcional)
+
+```bash
+cd client
+npm run build
+npm run preview
+```
+
+---
+
+## 3. Estrutura
+
+```
+EchoCAV/
+├── server/
+│   ├── package.json
+│   └── src/index.js          # Express + Socket.io + estado dos jogadores
+└── client/
+    ├── index.html
+    ├── package.json
+    ├── tailwind.config.js
+    ├── postcss.config.js
+    ├── vite.config.ts
+    ├── tsconfig.json
+    └── src/
+        ├── main.tsx
+        ├── App.tsx
+        ├── index.css
+        ├── socket.ts          # singleton Socket.io + helpers de envio
+        ├── store.ts           # Zustand: jogadores, chat, conexões, mídia
+        ├── types.ts
+        ├── media/
+        │   ├── webrtc.ts      # getUserMedia + RTCPeerConnection + sinalização
+        │   ├── useWebRTC.ts   # liga/desliga o WebRTC junto com a GameView
+        │   ├── mediaStore.ts  # streams locais/remotos e avisos
+        │   ├── RemoteAudio.tsx # <audio> remoto com mute por proximidade
+        │   └── audioUnlock.ts # fallback para autoplay bloqueado
+        ├── game/
+        │   ├── world.ts       # piso, zonas, paredes, constantes
+        │   ├── collision.ts   # colisão círculo x AABB + clique caminhável
+        │   └── localState.ts  # posição do jogador local (fora do React)
+        ├── hooks/
+        │   ├── useSocketBridge.ts
+        │   ├── useSocketConnected.ts
+        │   ├── useKeyboard.ts
+        │   └── useProximity.ts
+        ├── scene/
+        │   ├── GameCanvas.tsx
+        │   ├── CameraRig.tsx
+        │   ├── Ground.tsx
+        │   ├── Walls.tsx
+        │   ├── Decor.tsx
+        │   ├── Players.tsx
+        │   ├── LocalPlayer.tsx
+        │   ├── RemotePlayer.tsx
+        │   ├── PlayerModel.tsx
+        │   ├── NameTag.tsx
+        │   ├── RemoteVideoBubble.tsx # vídeo ao vivo sobre o avatar remoto
+        │   └── ConnectedRing.tsx
+        └── ui/
+            ├── JoinScreen.tsx
+            ├── GameView.tsx
+            ├── RoomHud.tsx
+            ├── ConnectionsPanel.tsx
+            ├── BottomBar.tsx
+            ├── ChatPanel.tsx
+            ├── SelfPreview.tsx  # prévia espelhada da própria câmera
+            ├── MediaNotice.tsx  # avisos de permissão/autoplay
+            ├── Icons.tsx
+            └── Logo.tsx
+```
+
+---
+
+## 4. Como o multiplayer funciona
+
+| Evento (cliente → servidor) | Descrição |
+| --- | --- |
+| `player:join` `{ name, micOn, camOn, resume? }` | Entra na sala; servidor responde com `init`. |
+| `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
+| `player:media` `{ micOn, camOn }` | Estado de mic/câmera (a mídia vai via WebRTC). |
+| `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
+| `chat:message` `{ text }` | Servidor valida e repassa para todos. |
+
+| Evento (servidor → cliente) | Descrição |
+| --- | --- |
+| `session` `{ id }` | ID do socket (debug). |
+| `init` `{ self, players }` | Estado completo ao entrar/reconectar. |
+| `player:joined` `{ player }` | Novo jogador. |
+| `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |
+| `player:media` `{ id, micOn, camOn }` | Mudança de mic/câmera. |
+| `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador. |
+| `player:left` `{ id }` | Jogador saiu. |
+| `chat:message` | Mensagem de chat (ou mensagem de sistema). |
+
+### Como o áudio/vídeo funciona
+
+1. Ao clicar em **Entrar**, o client chama `getUserMedia` (mic + câmera).
+2. O servidor só faz a **sinalização** (`rtc:signal`): troca SDP e candidatos ICE.
+3. Para cada outro jogador, é aberta uma `RTCPeerConnection` P2P. O lado com o
+   menor `socket.id` cria a oferta (evita glare).
+4. **Vídeo**: aparece em uma bolha sobre o avatar de quem está com a câmera ligada.
+5. **Áudio**: cada jogador tem um `<audio>` remoto; ele só é desmutado quando
+   vocês estão dentro do raio de proximidade **ou** na mesma zona privada.
+   Fora disso o som continua tocando em silêncio (mute), então aproximar é
+   instantâneo.
+6. Se o navegador bloquear o autoplay, aparece o botão **"Clique para ativar"**.
+
+---
+
+## 5. Ajustes rápidos
+
+- **Velocidade / raio de proximidade / tamanho do piso**: `client/src/game/world.ts`.
+- **Posição e tamanho das zonas/paredes**: `client/src/game/world.ts` (a mesma
+  lista alimenta colisão e renderização).
+- **Cores da grade e do piso**: `COLORS` em `client/src/game/world.ts`.
+- **Tamanho da bolha de vídeo**: classe `w-[132px]` em
+  `client/src/scene/RemoteVideoBubble.tsx`.
+- **Servidores STUN**: `ICE_SERVERS` em `client/src/media/webrtc.ts`.
+  Para atravessar NATs restritivos, adicione um TURN (ex.: coturn).
+- **Porta do servidor**: variável `PORT` (ex.: `PORT=4000 npm run dev`).
+- **URL do servidor no client**: crie `client/.env` com
+  `VITE_SERVER_URL=http://192.168.0.10:3001`.
+
+---
+
+## 6. Problemas comuns com áudio/vídeo
+
+| Sintoma | Causa provável / solução |
+| --- | --- |
+| Não aparece o pedido de permissão | O navegador já bloqueou o site. Clique no cadeado da barra de endereço e libere microfone/câmera; recarregue. |
+| Aviso de "endereço não seguro" | Você abriu por IP HTTP. Use `localhost` ou HTTPS (obrigatório para `getUserMedia`). |
+| Áudio mudo mesmo perto | Verifique se o outro jogador não está "mudo" (badge na etiqueta). Confira também o volume da aba/sistema. |
+| Botão "Clique para ativar" apareceu | Política de autoplay do navegador. Clique no botão para liberar o som. |
+| Vídeo não conecta entre redes diferentes | NAT restritivo. Configure um servidor TURN em `ICE_SERVERS`. |
+| Câmera não aparece | Confira se ela está ligada no botão da barra inferior e se nenhum outro app está usando o dispositivo. |
+
+---
+
+## 7. Limitações conhecidas (MVP)
+
+- Estado em memória no servidor: reiniciar o processo derruba a sala.
+- Sem autenticação, sem persistência e sem gravação.
+- Conexões P2P usam apenas STUN público; redes com NAT simétrico exigem TURN.
+- Sala pequena: uma `RTCPeerConnection` por par. Para dezenas de jogadores,
+  seria necessário um SFU (LiveKit, mediasoup etc.).
+- A colisão usa AABBs e movimento eixo a eixo (sem pathfinding por grafo);
+  é suficiente para salas abertas e desliza bem nas paredes.

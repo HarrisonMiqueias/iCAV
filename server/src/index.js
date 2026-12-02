@@ -1,0 +1,399 @@
+/**
+ * ============================================================================
+ *  EchoCAV - Servidor de presença/multiplayer
+ * ============================================================================
+ *  Responsabilidades deste arquivo:
+ *   1. Subir um servidor HTTP (Express) apenas para health-check/boas-vindas.
+ *   2. Anexar o Socket.io ao mesmo servidor HTTP (mesma porta).
+ *   3. Manter em memória a lista de jogadores conectados (posição, rotação,
+ *      nome, cor, estado de mic/câmera).
+ *   4. Repassar eventos de movimento, mídia e chat para todos os clientes.
+ *
+ *  Observação importante para o MVP:
+ *   - O estado fica em memória (Map). Se o processo cair, todos os jogadores
+ *     são desconectados e o estado é perdido. Para produção, trocar por
+ *     Redis/banco e adicionar autenticação.
+ *   - A "lógica de proximidade" (quem está perto de quem) é calculada no
+ *     CLIENTE, porque é lá que a posição suavizada/interpolada é conhecida.
+ *     O servidor é a fonte da verdade apenas das posições enviadas.
+ * ============================================================================
+ */
+
+import http from 'node:http'
+import { randomUUID } from 'node:crypto'
+import express from 'express'
+import cors from 'cors'
+import { Server } from 'socket.io'
+
+// ---------------------------------------------------------------------------
+// Configurações gerais
+// ---------------------------------------------------------------------------
+const PORT = Number(process.env.PORT ?? 3001)
+
+/** Metade do lado do piso (o piso tem 20x20, então vai de -10 a +10). */
+const FLOOR_HALF = 10
+
+/** Nome máximo aceito (mesma regra do client). */
+const MAX_NAME_LENGTH = 18
+
+/** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
+const CHAT_COOLDOWN_MS = 350
+
+/** Paleta usada para diferenciar os avatares. */
+const PLAYER_COLORS = [
+  '#38bdf8', // azul
+  '#a78bfa', // roxo
+  '#fb7185', // rosa
+  '#34d399', // verde
+  '#fbbf24', // amarelo
+  '#f472b6', // pink
+  '#60a5fa', // azul claro
+  '#2dd4bf', // turquesa
+  '#f97316', // laranja
+  '#c084fc', // lilás
+]
+
+/**
+ * Pontos de spawn em anel ao redor do centro do escritório.
+ * O centro fica livre de paredes, então esses pontos são sempre válidos.
+ */
+const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
+  const angle = (i / 8) * Math.PI * 2
+  return { x: Math.cos(angle) * 2.1, z: Math.sin(angle) * 2.1 }
+})
+
+// ---------------------------------------------------------------------------
+// Estado em memória
+// ---------------------------------------------------------------------------
+/**
+ * @typedef {Object} Player
+ * @property {string} id
+ * @property {string} name
+ * @property {string} color
+ * @property {number} x
+ * @property {number} z
+ * @property {number} rotation
+ * @property {boolean} micOn
+ * @property {boolean} camOn
+ * @property {number} joinedAt
+ */
+
+/** @type {Map<string, Player>} */
+const players = new Map()
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Garante que a posição enviada pelo cliente é um número válido e finito. */
+function safeNumber(value, fallback = 0) {
+  const n = Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value))
+}
+
+/** Normaliza o nome: remove caracteres de controle, espaços extras e limita. */
+function sanitizeName(rawName) {
+  const cleaned = String(rawName ?? '')
+    // remove caracteres de controle (inclui quebras de linha)
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH)
+
+  return cleaned || 'Visitante'
+}
+
+/** Escolhe a primeira cor ainda não usada; se todas estiverem em uso, sorteia. */
+function pickColor() {
+  const used = new Set([...players.values()].map((p) => p.color))
+  const free = PLAYER_COLORS.find((color) => !used.has(color))
+  if (free) return free
+  return PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)]
+}
+
+/**
+ * Escolhe o ponto de spawn mais distante dos jogadores já presentes.
+ * Assim evitamos que todo mundo nasça praticamente no mesmo lugar.
+ */
+function pickSpawn() {
+  const alive = [...players.values()]
+  let best = SPAWN_POINTS[0]
+  let bestScore = -Infinity
+
+  for (const point of SPAWN_POINTS) {
+    const nearest = alive.length
+      ? Math.min(...alive.map((p) => Math.hypot(p.x - point.x, p.z - point.z)))
+      : Number.POSITIVE_INFINITY
+
+    if (nearest > bestScore) {
+      bestScore = nearest
+      best = point
+    }
+  }
+
+  // Pequeno jitter para não ficar "robótico" quando dois jogadores nascem juntos.
+  return {
+    x: clamp(best.x + (Math.random() - 0.5) * 0.3, -FLOOR_HALF, FLOOR_HALF),
+    z: clamp(best.z + (Math.random() - 0.5) * 0.3, -FLOOR_HALF, FLOOR_HALF),
+  }
+}
+
+/** Mensagem de sistema exibida no chat (entrou/saiu). */
+function systemMessage(text) {
+  return {
+    id: randomUUID(),
+    system: true,
+    name: 'Sistema',
+    text,
+    ts: Date.now(),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Express + HTTP
+// ---------------------------------------------------------------------------
+const app = express()
+
+// CORS liberado: no MVP o client roda em outra porta (Vite 5173).
+app.use(cors({ origin: '*' }))
+app.use(express.json())
+
+app.get('/', (_req, res) => {
+  res.json({
+    name: 'EchoCAV server',
+    status: 'online',
+    players: players.size,
+    uptime: Math.round(process.uptime()),
+  })
+})
+
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, players: players.size })
+})
+
+const httpServer = http.createServer(app)
+
+// ---------------------------------------------------------------------------
+// Socket.io
+// ---------------------------------------------------------------------------
+const io = new Server(httpServer, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST'],
+  },
+  // Ping/pong para detectar conexões mortas mais rápido.
+  pingInterval: 10_000,
+  pingTimeout: 8_000,
+})
+
+io.on('connection', (socket) => {
+  // Avisa o cliente qual é o ID de socket dele (útil para depuração).
+  socket.emit('session', { id: socket.id })
+
+  // -------------------------------------------------------------------------
+  // ENTRAR NA SALA
+  // O jogador só existe no estado do servidor após esse evento.
+  // -------------------------------------------------------------------------
+  socket.on('player:join', (payload, ack) => {
+    // Evita "join" duplicado (reconexão/reload) recriando o jogador.
+    const existing = players.get(socket.id)
+    if (existing) {
+      // Reenvia o estado completo para o cliente que pediu join de novo.
+      socket.emit('init', {
+        self: existing,
+        players: [...players.values()],
+      })
+      if (typeof ack === 'function') {
+        ack({ ok: true, selfId: socket.id, alreadyJoined: true })
+      }
+      return
+    }
+
+    const name = sanitizeName(payload?.name)
+    const spawn = pickSpawn()
+
+    // Reconexão: o cliente pode enviar a posição onde estava para não
+    // "teleportar" para um spawn aleatório após uma queda breve de rede.
+    const resume = payload?.resume
+    const canResume =
+      resume != null &&
+      Number.isFinite(Number(resume.x)) &&
+      Number.isFinite(Number(resume.z))
+
+    /** @type {Player} */
+    const player = {
+      id: socket.id,
+      name,
+      color: pickColor(),
+      x: canResume
+        ? clamp(Number(resume.x), -FLOOR_HALF, FLOOR_HALF)
+        : spawn.x,
+      z: canResume
+        ? clamp(Number(resume.z), -FLOOR_HALF, FLOOR_HALF)
+        : spawn.z,
+      rotation: canResume
+        ? safeNumber(resume.rotation, Math.random() * Math.PI * 2)
+        : Math.random() * Math.PI * 2,
+      // Estado inicial de mídia (pode vir do cliente na reconexão).
+      micOn: typeof payload?.micOn === 'boolean' ? payload.micOn : true,
+      camOn: typeof payload?.camOn === 'boolean' ? payload.camOn : true,
+      joinedAt: Date.now(),
+    }
+
+    players.set(socket.id, player)
+
+    // 1) Para quem acabou de entrar: o "self" + a lista completa de jogadores.
+    socket.emit('init', {
+      self: player,
+      players: [...players.values()],
+    })
+
+    // 2) Para os demais: apenas o novo jogador.
+    socket.broadcast.emit('player:joined', { player })
+
+    // 3) Mensagem de sistema no chat para todo mundo.
+    io.emit('chat:message', systemMessage(`${player.name} entrou na sala`))
+
+    if (typeof ack === 'function') {
+      ack({ ok: true, selfId: player.id })
+    }
+
+    console.log(
+      `[join] ${player.name} (${player.id}) | jogadores: ${players.size}`
+    )
+  })
+
+  // -------------------------------------------------------------------------
+  // MOVIMENTO
+  // O cliente envia ~15x por segundo. Repassamos para os outros clientes.
+  // -------------------------------------------------------------------------
+  socket.on('player:move', (data) => {
+    const player = players.get(socket.id)
+    if (!player) return // ainda não entrou na sala
+
+    player.x = clamp(safeNumber(data?.x, player.x), -FLOOR_HALF, FLOOR_HALF)
+    player.z = clamp(safeNumber(data?.z, player.z), -FLOOR_HALF, FLOOR_HALF)
+    player.rotation = safeNumber(data?.rotation, player.rotation)
+
+    socket.broadcast.emit('player:moved', {
+      id: player.id,
+      x: player.x,
+      z: player.z,
+      rotation: player.rotation,
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // ESTADO DE MICROFONE / CÂMERA
+  // Avisa os demais se o jogador está com o microfone/câmera habilitados.
+  // A mídia em si NÃO passa pelo servidor (é P2P via WebRTC).
+  // -------------------------------------------------------------------------
+  socket.on('player:media', (data) => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    player.micOn = Boolean(data?.micOn)
+    player.camOn = Boolean(data?.camOn)
+
+    socket.broadcast.emit('player:media', {
+      id: player.id,
+      micOn: player.micOn,
+      camOn: player.camOn,
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // SINALIZAÇÃO WEBRTC (áudio/vídeo real)
+  // O servidor é apenas um "correio": repassa ofertas, respostas e candidatos
+  // ICE entre dois jogadores. O áudio/vídeo vai direto de navegador para
+  // navegador (P2P), sem passar pelo Node.
+  // -------------------------------------------------------------------------
+  socket.on('rtc:signal', (payload) => {
+    const player = players.get(socket.id)
+    if (!player) return // ainda não entrou na sala
+
+    const targetId = typeof payload?.to === 'string' ? payload.to : ''
+    if (!targetId || targetId === socket.id) return
+    if (!players.has(targetId)) return // jogador já saiu
+
+    const data = payload?.data
+    if (!data || typeof data !== 'object') return
+
+    // Limites defensivos: SDPs legítimos têm alguns KB. Evita que um cliente
+    // malicioso use o relay para inflar memória/banda dos outros.
+    if (typeof data.sdp === 'string' && data.sdp.length > 20_000) return
+    const candidate = data.candidate?.candidate
+    if (typeof candidate === 'string' && candidate.length > 2_000) return
+
+    io.to(targetId).emit('rtc:signal', { from: socket.id, data })
+  })
+
+  // -------------------------------------------------------------------------
+  // CHAT DE TEXTO
+  // -------------------------------------------------------------------------
+  socket.on('chat:message', (payload) => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    const now = Date.now()
+    if (now - (socket.data.lastChatAt ?? 0) < CHAT_COOLDOWN_MS) return
+    socket.data.lastChatAt = now
+
+    const text = String(payload?.text ?? '')
+      .replace(/[\u0000-\u001F\u007F]/g, ' ')
+      .trim()
+      .slice(0, 300)
+
+    if (!text) return
+
+    io.emit('chat:message', {
+      id: randomUUID(),
+      playerId: player.id,
+      name: player.name,
+      color: player.color,
+      text,
+      ts: now,
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // SAIR / DESCONECTAR
+  // -------------------------------------------------------------------------
+  socket.on('disconnect', (reason) => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    players.delete(socket.id)
+
+    io.emit('player:left', { id: player.id })
+    io.emit('chat:message', systemMessage(`${player.name} saiu da sala`))
+
+    console.log(
+      `[leave] ${player.name} (${player.id}) motivos=${reason} | jogadores: ${players.size}`
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Start / shutdown
+// ---------------------------------------------------------------------------
+httpServer.listen(PORT, () => {
+  console.log('')
+  console.log('  EchoCAV server')
+  console.log(`  HTTP/Socket.io: http://localhost:${PORT}`)
+  console.log(`  Health check : http://localhost:${PORT}/health`)
+  console.log('')
+})
+
+function shutdown() {
+  console.log('\nEncerrando servidor...')
+  io.close()
+  httpServer.close(() => process.exit(0))
+}
+
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
