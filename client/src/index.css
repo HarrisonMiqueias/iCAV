@@ -14,10 +14,28 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  background: #050a14;
-  color: #e2e8f0;
+  background: #f8ead8;
+  color: #4a3a2f;
   font-family: theme('fontFamily.sans');
   -webkit-font-smoothing: antialiased;
+}
+
+/* Degradê de "fim de tarde" atrás do canvas 3D e da tela de entrada.
+   O canvas é transparente (alpha: true), então este fundo aparece ao redor
+   do escritório e dá o tom quente do ambiente. */
+.app-sky {
+  background:
+    radial-gradient(
+      1100px 620px at 72% 8%,
+      rgba(255, 236, 190, 0.95) 0%,
+      rgba(255, 236, 190, 0) 62%
+    ),
+    radial-gradient(
+      900px 520px at 12% 92%,
+      rgba(180, 215, 185, 0.6) 0%,
+      rgba(180, 215, 185, 0) 60%
+    ),
+    linear-gradient(180deg, #fdf6e9 0%, #f8e3c9 55%, #efcfab 100%);
 }
 
 /* O canvas precisa ocupar tudo e não deve capturar o "arrastar" do mobile
@@ -33,17 +51,17 @@ canvas {
    -------------------------------------------------------------------------- */
 @layer components {
   .glass {
-    @apply rounded-2xl border border-white/10 bg-slate-950/70 shadow-2xl shadow-black/40 backdrop-blur-xl;
+    @apply rounded-2xl border border-white/70 bg-white/70 text-stone-800 shadow-2xl shadow-stone-900/10 backdrop-blur-xl;
   }
 
   .glass-soft {
-    @apply rounded-xl border border-white/10 bg-white/5 backdrop-blur-md;
+    @apply rounded-xl border border-white/60 bg-white/50 text-stone-700 backdrop-blur-md;
   }
 
   .icon-button {
-    @apply flex h-12 w-12 items-center justify-center rounded-full border border-white/10
-      bg-white/5 text-slate-200 transition-all duration-150
-      hover:-translate-y-0.5 hover:bg-white/10 active:translate-y-0;
+    @apply flex h-12 w-12 items-center justify-center rounded-full border border-white/70
+      bg-white/70 text-stone-600 transition-all duration-150
+      hover:-translate-y-0.5 hover:bg-white active:translate-y-0;
   }
 }
 
@@ -52,7 +70,7 @@ canvas {
    -------------------------------------------------------------------------- */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  scrollbar-color: rgba(120, 100, 80, 0.3) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -62,7 +80,7 @@ canvas {
 
 *::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(120, 100, 80, 0.3);
 }
 
 *::-webkit-scrollbar-track {

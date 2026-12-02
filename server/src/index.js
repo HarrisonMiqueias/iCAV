@@ -39,18 +39,18 @@ const MAX_NAME_LENGTH = 18
 /** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
 const CHAT_COOLDOWN_MS = 350
 
-/** Paleta usada para diferenciar os avatares. */
+/** Paleta usada para diferenciar os avatares (tons quentes e suaves). */
 const PLAYER_COLORS = [
-  '#38bdf8', // azul
-  '#a78bfa', // roxo
-  '#fb7185', // rosa
-  '#34d399', // verde
-  '#fbbf24', // amarelo
-  '#f472b6', // pink
-  '#60a5fa', // azul claro
-  '#2dd4bf', // turquesa
-  '#f97316', // laranja
-  '#c084fc', // lilás
+  '#e0785f', // terracota
+  '#5b8fc9', // azul
+  '#8c6cc9', // violeta
+  '#d9a441', // mostarda
+  '#4f9d8b', // verde-água
+  '#c76b98', // rosa
+  '#6aa84f', // verde
+  '#e08a3c', // laranja
+  '#7a9e5a', // oliva
+  '#b06a4a', // marrom
 ]
 
 /**

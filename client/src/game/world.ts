@@ -40,8 +40,8 @@ export const ZONES: Zone[] = [
   {
     id: 'meeting',
     name: 'Sala de Reunião',
-    color: '#7c3aed',
-    accent: '#c4b5fd',
+    color: '#c7b6f2',
+    accent: '#7a5bb5',
     x: -5.5,
     z: -5.5,
     width: 6,
@@ -50,8 +50,8 @@ export const ZONES: Zone[] = [
   {
     id: 'cafe',
     name: 'Área de Café',
-    color: '#b45309',
-    accent: '#fcd34d',
+    color: '#f2c9a0',
+    accent: '#b5622c',
     x: 5.5,
     z: 5.5,
     width: 6,
@@ -73,23 +73,23 @@ export const ZONES: Zone[] = [
 export const WALLS: Wall[] = [
   // --- Sala de Reunião -----------------------------------------------------
   // Parede norte
-  { x: -5.5, z: -8.5, width: 6.2, depth: 0.2, height: 1.6, color: '#3b3355' },
+  { x: -5.5, z: -8.5, width: 6.2, depth: 0.2, height: 1.6, color: '#e6ddf7' },
   // Parede oeste
-  { x: -8.5, z: -5.5, width: 0.2, depth: 6.2, height: 1.6, color: '#3b3355' },
+  { x: -8.5, z: -5.5, width: 0.2, depth: 6.2, height: 1.6, color: '#e6ddf7' },
   // Parede sul
-  { x: -5.5, z: -2.5, width: 6.2, depth: 0.2, height: 1.6, color: '#3b3355' },
+  { x: -5.5, z: -2.5, width: 6.2, depth: 0.2, height: 1.6, color: '#e6ddf7' },
   // Parede leste - trecho superior (antes da porta)
-  { x: -2.5, z: -7.4, width: 0.2, depth: 2.2, height: 1.6, color: '#3b3355' },
+  { x: -2.5, z: -7.4, width: 0.2, depth: 2.2, height: 1.6, color: '#e6ddf7' },
   // Parede leste - trecho inferior (depois da porta, encosta na parede sul)
-  { x: -2.5, z: -3.7, width: 0.2, depth: 2.4, height: 1.6, color: '#3b3355' },
+  { x: -2.5, z: -3.7, width: 0.2, depth: 2.4, height: 1.6, color: '#e6ddf7' },
 
   // --- Área de Café --------------------------------------------------------
   // Divisória norte - trecho esquerdo
-  { x: 3.45, z: 2.5, width: 1.9, depth: 0.2, height: 1.1, color: '#4a3a2a' },
+  { x: 3.45, z: 2.5, width: 1.9, depth: 0.2, height: 1.1, color: '#ecd3b0' },
   // Divisória norte - trecho direito (vão central de 2.2 unidades)
-  { x: 7.55, z: 2.5, width: 1.9, depth: 0.2, height: 1.1, color: '#4a3a2a' },
+  { x: 7.55, z: 2.5, width: 1.9, depth: 0.2, height: 1.1, color: '#ecd3b0' },
   // Balcão do café
-  { x: 5.5, z: 4.2, width: 2.6, depth: 0.7, height: 0.95, color: '#5b4636' },
+  { x: 5.5, z: 4.2, width: 2.6, depth: 0.7, height: 0.95, color: '#d3a274' },
 
   // --- Vasos de planta (apenas colisão; o visual está em Decor.tsx) -------
   { x: 9.35, z: -9.35, width: 0.7, depth: 0.7, height: 1.2, visible: false },
@@ -119,11 +119,12 @@ export function zoneAt(x: number, z: number): Zone | null {
 
 /** Cores do piso e da grade, centralizadas para facilitar o ajuste visual. */
 export const COLORS = {
-  floor: '#0b1322',
-  floorEdge: '#1e293b',
-  gridMajor: '#334155',
-  gridMinor: '#1b2637',
-  background: '#050a14',
-  connected: '#34d399',
-  connectedSoft: '#6ee7b7',
+  // Paleta "dia claro": piso de madeira clara, grade areia e céu quente.
+  floor: '#f0dcc0',
+  floorEdge: '#d8bd97',
+  gridMajor: '#dcc4a4',
+  gridMinor: '#ead7ba',
+  background: '#f3ddc4',
+  connected: '#0f9f6e',
+  connectedSoft: '#34d399',
 }

@@ -15,7 +15,7 @@ export default function App() {
   const status = useGameStore((state) => state.status)
 
   return (
-    <main className="relative h-full w-full overflow-hidden bg-[#050a14] text-slate-100">
+    <main className="app-sky relative h-full w-full overflow-hidden text-stone-800">
       {status === 'online' ? <GameView /> : <JoinScreen />}
     </main>
   )

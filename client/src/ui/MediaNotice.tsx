@@ -23,7 +23,7 @@ export function MediaNotice() {
         <button
           type="button"
           onClick={() => void unlockRemoteAudio()}
-          className="pointer-events-auto flex items-center justify-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2.5 text-[11px] font-semibold text-cyan-200 shadow-lg shadow-black/30 backdrop-blur transition hover:bg-cyan-500/25"
+          className="pointer-events-auto flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[11px] font-semibold text-amber-800 shadow-lg shadow-stone-900/10 backdrop-blur transition hover:bg-amber-100"
         >
           <SignalIcon className="h-3.5 w-3.5" />
           O navegador bloqueou o áudio da sala. Clique para ativar.
@@ -31,13 +31,13 @@ export function MediaNotice() {
       )}
 
       {error && (
-        <div className="pointer-events-auto flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200 shadow-lg shadow-black/30 backdrop-blur">
+        <div className="pointer-events-auto flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] leading-relaxed text-rose-700 shadow-lg shadow-stone-900/10 backdrop-blur">
           <span className="flex-1">{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
             aria-label="Fechar aviso de mídia"
-            className="mt-0.5 shrink-0 rounded p-0.5 text-amber-300/80 transition hover:bg-amber-500/20 hover:text-amber-100"
+            className="mt-0.5 shrink-0 rounded p-0.5 text-rose-400 transition hover:bg-rose-100 hover:text-rose-600"
           >
             <CloseIcon className="h-3.5 w-3.5" />
           </button>

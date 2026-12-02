@@ -42,10 +42,13 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
     const base = new THREE.Color(color)
     const light = base.clone().offsetHSL(0, -0.04, 0.12)
     const dark = base.clone().offsetHSL(0, 0.03, -0.1)
+    // Contorno quente (marrom derivado da própria cor) em vez de quase preto.
+    const outline = base.clone().offsetHSL(0, 0.08, -0.3)
     return {
       base: `#${base.getHexString()}`,
       light: `#${light.getHexString()}`,
       dark: `#${dark.getHexString()}`,
+      outline: `#${outline.getHexString()}`,
     }
   }, [color])
 
@@ -89,7 +92,7 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
         <mesh position={[0, -0.25, 0]} castShadow>
           <boxGeometry args={[0.19, 0.5, 0.24]} />
           <meshStandardMaterial color={palette.dark} roughness={0.75} />
-          <Edges color="#0b1220" threshold={15} />
+          <Edges color={palette.outline} threshold={15} />
         </mesh>
       </group>
 
@@ -97,7 +100,7 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
         <mesh position={[0, -0.25, 0]} castShadow>
           <boxGeometry args={[0.19, 0.5, 0.24]} />
           <meshStandardMaterial color={palette.dark} roughness={0.75} />
-          <Edges color="#0b1220" threshold={15} />
+          <Edges color={palette.outline} threshold={15} />
         </mesh>
       </group>
 
@@ -107,7 +110,7 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
       <mesh position={[0, 0.775, 0]} castShadow>
         <boxGeometry args={[0.56, 0.55, 0.34]} />
         <meshStandardMaterial color={palette.base} roughness={0.55} metalness={0.05} />
-        <Edges color="#0b1220" threshold={20} />
+        <Edges color={palette.outline} threshold={20} />
       </mesh>
 
       {/* Faixa/badge no peito */}
@@ -116,8 +119,8 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
         <meshStandardMaterial
           color={palette.light}
           emissive={palette.light}
-          emissiveIntensity={0.45}
-          roughness={0.4}
+          emissiveIntensity={0.12}
+          roughness={0.45}
         />
       </mesh>
 
@@ -134,7 +137,7 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
         <mesh position={[0, -0.22, 0]} castShadow>
           <boxGeometry args={[0.15, 0.44, 0.2]} />
           <meshStandardMaterial color={palette.dark} roughness={0.7} />
-          <Edges color="#0b1220" threshold={15} />
+          <Edges color={palette.outline} threshold={15} />
         </mesh>
       </group>
 
@@ -142,7 +145,7 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
         <mesh position={[0, -0.22, 0]} castShadow>
           <boxGeometry args={[0.15, 0.44, 0.2]} />
           <meshStandardMaterial color={palette.dark} roughness={0.7} />
-          <Edges color="#0b1220" threshold={15} />
+          <Edges color={palette.outline} threshold={15} />
         </mesh>
       </group>
 
@@ -152,27 +155,27 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
       <mesh position={[0, 1.3, 0]} castShadow>
         <boxGeometry args={[0.42, 0.42, 0.42]} />
         <meshStandardMaterial color={palette.light} roughness={0.5} />
-        <Edges color="#0b1220" threshold={20} />
+        <Edges color={palette.outline} threshold={20} />
       </mesh>
 
-      {/* Olhos (brilham levemente para dar personalidade) */}
+      {/* Olhos escuros e quentes */}
       <mesh position={[-0.085, 1.34, 0.211]}>
         <boxGeometry args={[0.065, 0.07, 0.02]} />
-        <meshStandardMaterial
-          color="#0f172a"
-          emissive="#67e8f9"
-          emissiveIntensity={0.95}
-          roughness={0.2}
-        />
+        <meshStandardMaterial color="#3b2f2a" roughness={0.35} />
+      </mesh>
+      {/* Brilho nos olhos para dar vida ao avatar */}
+      <mesh position={[-0.095, 1.355, 0.222]}>
+        <boxGeometry args={[0.02, 0.022, 0.01]} />
+        <meshBasicMaterial color="#fffaf2" />
       </mesh>
       <mesh position={[0.085, 1.34, 0.211]}>
         <boxGeometry args={[0.065, 0.07, 0.02]} />
-        <meshStandardMaterial
-          color="#0f172a"
-          emissive="#67e8f9"
-          emissiveIntensity={0.95}
-          roughness={0.2}
-        />
+        <meshStandardMaterial color="#3b2f2a" roughness={0.35} />
+      </mesh>
+      {/* Brilho nos olhos para dar vida ao avatar */}
+      <mesh position={[0.095, 1.355, 0.222]}>
+        <boxGeometry args={[0.02, 0.022, 0.01]} />
+        <meshBasicMaterial color="#fffaf2" />
       </mesh>
 
       {/* "Nariz", para deixar claro para onde o avatar olha */}

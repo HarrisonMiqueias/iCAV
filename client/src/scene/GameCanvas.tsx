@@ -31,26 +31,27 @@ export function GameCanvas() {
       dpr={[1, 1.75]}
       gl={{
         antialias: true,
-        alpha: false,
+        // O fundo do canvas é transparente para o degradê quente do CSS
+        // aparecer atrás da cena.
+        alpha: true,
         powerPreference: 'high-performance',
       }}
       className="absolute inset-0"
     >
-      <color attach="background" args={[COLORS.background]} />
-      <fog attach="fog" args={[COLORS.background, 48, 105]} />
+      <fog attach="fog" args={[COLORS.background, 65, 150]} />
 
       <CameraRig />
 
       {/* ------------------------------------------------------------------ */}
       {/* Iluminação                                                          */}
       {/* ------------------------------------------------------------------ */}
-      <hemisphereLight args={['#9ecbff', '#0a0f18', 0.75]} />
-      <ambientLight intensity={0.3} />
+      <hemisphereLight args={['#fff4e2', '#c9a87c', 0.9]} />
+      <ambientLight intensity={0.4} />
 
       <directionalLight
         position={[12, 18, 10]}
-        intensity={1.65}
-        color="#eaf2ff"
+        intensity={1.45}
+        color="#fff2dc"
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-15}
@@ -61,15 +62,24 @@ export function GameCanvas() {
         shadow-camera-far={70}
         shadow-bias={-0.00035}
       />
-      <directionalLight position={[-12, 10, -8]} intensity={0.4} color="#8fa6ff" />
+      <directionalLight position={[-12, 10, -8]} intensity={0.35} color="#ffd9b8" />
 
-      {/* Luz de preenchimento quente na área do café */}
+      {/* Luz quente na área do café */}
       <pointLight
         position={[5.5, 3.2, 5.5]}
-        intensity={10}
-        distance={14}
+        intensity={7}
+        distance={13}
         decay={2}
-        color="#fbbf24"
+        color="#ffb266"
+      />
+
+      {/* Luz lilás suave na sala de reunião, para diferenciar as zonas */}
+      <pointLight
+        position={[-5.5, 3, -5.5]}
+        intensity={4}
+        distance={10}
+        decay={2}
+        color="#c7b6f2"
       />
 
       <Suspense fallback={null}>

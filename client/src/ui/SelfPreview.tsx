@@ -43,9 +43,9 @@ export function SelfPreview() {
   return (
     <div
       data-self-preview
-      className="pointer-events-none fixed bottom-24 left-4 z-20 hidden w-44 overflow-hidden rounded-xl border border-white/10 bg-slate-950/80 shadow-xl shadow-black/40 backdrop-blur sm:block"
+      className="pointer-events-none fixed bottom-24 left-4 z-20 hidden w-44 overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur sm:block"
     >
-      <div className="relative aspect-[4/3] bg-slate-900">
+      <div className="relative aspect-[4/3] bg-stone-200">
         {/* Sempre montado: o srcObject sobrevive a re-renders e ao toggle. */}
         <video
           ref={attachVideo}
@@ -58,27 +58,27 @@ export function SelfPreview() {
         />
 
         {!showVideo && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-slate-500">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-stone-400">
             <CamOffIcon className="h-5 w-5" />
             <span className="text-[10px]">câmera desligada</span>
           </div>
         )}
 
-        <span className="absolute left-1.5 top-1.5 rounded-full bg-slate-950/80 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-300">
+        <span className="absolute left-1.5 top-1.5 rounded-full bg-white/85 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-stone-600">
           você
         </span>
       </div>
 
       <div className="flex items-center justify-between gap-2 px-2 py-1">
-        <span className="truncate text-[10px] font-semibold text-slate-200">
+        <span className="truncate text-[10px] font-semibold text-stone-800">
           {name}
         </span>
         {showVideo ? (
-          <span className="shrink-0 text-[8px] uppercase tracking-wide text-emerald-400">
+          <span className="shrink-0 text-[8px] uppercase tracking-wide text-emerald-600">
             ao vivo
           </span>
         ) : (
-          <span className="shrink-0 text-[8px] uppercase tracking-wide text-slate-500">
+          <span className="shrink-0 text-[8px] uppercase tracking-wide text-stone-400">
             sem vídeo
           </span>
         )}

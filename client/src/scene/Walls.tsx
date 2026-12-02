@@ -1,5 +1,16 @@
 import { Edges } from '@react-three/drei'
+import * as THREE from 'three'
 import { WALLS } from '../game/world'
+
+/**
+ * Escurece levemente a cor da parede para desenhar o contorno.
+ * Assim cada parede ganha um traço harmonioso com a própria cor, em vez
+ * do contorno quase preto que deixava o cenário com cara de "robô".
+ */
+function edgeColor(color: string | undefined) {
+  const base = new THREE.Color(color ?? '#e6ddf7')
+  return `#${base.offsetHSL(0, 0.02, -0.22).getHexString()}`
+}
 
 /**
  * Renderiza todas as paredes/obstáculos definidos em `WALLS`.
@@ -18,11 +29,11 @@ export function Walls() {
         >
           <boxGeometry args={[wall.width, wall.height, wall.depth]} />
           <meshStandardMaterial
-            color={wall.color ?? '#334155'}
-            roughness={0.78}
-            metalness={0.12}
+            color={wall.color ?? '#e6ddf7'}
+            roughness={0.88}
+            metalness={0}
           />
-          <Edges color="#0b1220" threshold={20} />
+          <Edges color={edgeColor(wall.color)} threshold={20} />
         </mesh>
       ))}
     </group>

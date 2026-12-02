@@ -20,18 +20,18 @@ export function RoomHud() {
         <div className="flex items-center gap-2.5">
           <Logo className="h-8 w-8" />
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold leading-tight text-slate-100">
+            <h1 className="truncate text-sm font-bold leading-tight text-stone-900">
               EchoCAV
             </h1>
-            <p className="text-[10px] leading-tight text-slate-500">
+            <p className="text-[10px] leading-tight text-stone-500">
               Escritório virtual · MVP
             </p>
           </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">
-            <UsersIcon className="h-3 w-3 text-cyan-300" />
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-stone-900/[0.06] px-2 py-1 text-[10px] text-stone-600">
+            <UsersIcon className="h-3 w-3 text-amber-600" />
             {playerCount} online
           </span>
 
@@ -40,7 +40,7 @@ export function RoomHud() {
               className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-medium"
               style={{
                 borderColor: `${zone.accent}55`,
-                backgroundColor: `${zone.color}33`,
+                backgroundColor: `${zone.color}55`,
                 color: zone.accent,
               }}
             >
@@ -48,7 +48,7 @@ export function RoomHud() {
               {zone.name}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-stone-900/[0.06] px-2 py-1 text-[10px] text-stone-500">
               <PinIcon className="h-3 w-3" />
               Área aberta
             </span>
@@ -56,19 +56,19 @@ export function RoomHud() {
         </div>
       </div>
 
-      <div className="glass-soft px-3 py-2 text-[10px] leading-relaxed text-slate-400">
-        <kbd className="rounded bg-white/10 px-1 py-0.5 font-mono text-[9px] text-slate-200">
+      <div className="glass-soft px-3 py-2 text-[10px] leading-relaxed text-stone-500">
+        <kbd className="rounded bg-stone-900/10 px-1 py-0.5 font-mono text-[9px] text-stone-700">
           WASD
         </kbd>{' '}
         ou{' '}
-        <kbd className="rounded bg-white/10 px-1 py-0.5 font-mono text-[9px] text-slate-200">
+        <kbd className="rounded bg-stone-900/10 px-1 py-0.5 font-mono text-[9px] text-stone-700">
           setas
         </kbd>{' '}
         para andar · clique no chão · arraste para girar
       </div>
 
       {!connected && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/15 px-3 py-2 text-[10px] font-medium text-amber-300">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[10px] font-medium text-amber-700">
           Reconectando ao servidor...
         </div>
       )}

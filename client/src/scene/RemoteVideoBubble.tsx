@@ -55,9 +55,9 @@ export function RemoteVideoBubble({
       <div
         data-video-bubble={id}
         style={{ borderColor: `${color}66` }}
-        className="w-[132px] overflow-hidden rounded-xl border bg-slate-950/85 shadow-xl shadow-black/50 backdrop-blur-sm"
+        className="w-[132px] overflow-hidden rounded-xl border bg-stone-900/90 shadow-xl shadow-stone-900/30 backdrop-blur-sm"
       >
-        <div className="relative aspect-[4/3] bg-slate-900">
+        <div className="relative aspect-[4/3] bg-stone-900">
           {/* O <video> fica sempre montado para o srcObject sobreviver a re-renders. */}
           <video
             ref={attachVideo}
@@ -68,8 +68,8 @@ export function RemoteVideoBubble({
           />
 
           {!stream && (
-            <div className="absolute inset-0 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400/80" />
+            <div className="absolute inset-0 flex items-center justify-center gap-1.5 text-[10px] text-stone-400">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400/80" />
               conectando vídeo
             </div>
           )}

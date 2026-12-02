@@ -34,7 +34,7 @@ function ZoneBorder({ zone }: { zone: Zone }) {
         <meshStandardMaterial
           color={zone.accent}
           emissive={zone.accent}
-          emissiveIntensity={1.4}
+          emissiveIntensity={0.35}
           toneMapped={false}
         />
       </mesh>
@@ -43,7 +43,7 @@ function ZoneBorder({ zone }: { zone: Zone }) {
         <meshStandardMaterial
           color={zone.accent}
           emissive={zone.accent}
-          emissiveIntensity={1.4}
+          emissiveIntensity={0.35}
           toneMapped={false}
         />
       </mesh>
@@ -52,7 +52,7 @@ function ZoneBorder({ zone }: { zone: Zone }) {
         <meshStandardMaterial
           color={zone.accent}
           emissive={zone.accent}
-          emissiveIntensity={1.4}
+          emissiveIntensity={0.35}
           toneMapped={false}
         />
       </mesh>
@@ -61,7 +61,7 @@ function ZoneBorder({ zone }: { zone: Zone }) {
         <meshStandardMaterial
           color={zone.accent}
           emissive={zone.accent}
-          emissiveIntensity={1.4}
+          emissiveIntensity={0.35}
           toneMapped={false}
         />
       </mesh>
@@ -79,11 +79,8 @@ function ZoneLabel({ zone }: { zone: Zone }) {
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
       <div
-        className="flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 backdrop-blur-sm"
-        style={{
-          borderColor: `${zone.accent}55`,
-          backgroundColor: 'rgba(2, 6, 23, 0.78)',
-        }}
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/85 px-2.5 py-1 shadow-sm shadow-stone-900/10 backdrop-blur-sm"
+        style={{ borderColor: `${zone.accent}55` }}
       >
         <span
           className="h-1.5 w-1.5 rounded-full"
@@ -111,14 +108,14 @@ export function Ground() {
       {/* Chão infinito (evita "vazio" quando a câmera é girada) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.62, 0]} receiveShadow>
         <planeGeometry args={[140, 140]} />
-        <meshStandardMaterial color="#04070f" roughness={1} metalness={0} />
+        <meshStandardMaterial color="#c3d9a8" roughness={1} metalness={0} />
       </mesh>
 
       {/* Base do escritório (dá espessura ao piso) */}
       <mesh position={[0, -0.42, 0]} receiveShadow>
         <boxGeometry args={[FLOOR_SIZE + 0.7, 0.45, FLOOR_SIZE + 0.7]} />
-        <meshStandardMaterial color="#070d18" roughness={0.95} metalness={0.05} />
-        <Edges color="#1b2a40" />
+        <meshStandardMaterial color="#c9a87c" roughness={0.95} metalness={0} />
+        <Edges color="#a9825a" />
       </mesh>
 
       {/* Piso clicável */}
@@ -130,8 +127,8 @@ export function Ground() {
         <boxGeometry args={[FLOOR_SIZE, 0.2, FLOOR_SIZE]} />
         <meshStandardMaterial
           color={COLORS.floor}
-          roughness={0.92}
-          metalness={0.08}
+          roughness={0.95}
+          metalness={0}
         />
       </mesh>
 
@@ -150,9 +147,9 @@ export function Ground() {
           >
             <boxGeometry args={[FLOOR_SIZE, 0.02, 0.05]} />
             <meshStandardMaterial
-              color="#2b3b52"
-              emissive="#2b3b52"
-              emissiveIntensity={0.5}
+              color="#c39a6b"
+              emissive="#c39a6b"
+              emissiveIntensity={0.12}
             />
           </mesh>
         ))}
@@ -163,9 +160,9 @@ export function Ground() {
           >
             <boxGeometry args={[0.05, 0.02, FLOOR_SIZE]} />
             <meshStandardMaterial
-              color="#2b3b52"
-              emissive="#2b3b52"
-              emissiveIntensity={0.5}
+              color="#c39a6b"
+              emissive="#c39a6b"
+              emissiveIntensity={0.12}
             />
           </mesh>
         ))}
@@ -183,7 +180,7 @@ export function Ground() {
             <meshStandardMaterial
               color={zone.color}
               transparent
-              opacity={0.22}
+              opacity={0.38}
               roughness={1}
               metalness={0}
               depthWrite={false}
@@ -199,7 +196,7 @@ export function Ground() {
             <meshBasicMaterial
               color={zone.accent}
               transparent
-              opacity={0.05}
+              opacity={0.09}
               depthWrite={false}
               side={THREE.DoubleSide}
             />

@@ -24,10 +24,10 @@ function ControlButton({
   children,
 }: ControlButtonProps) {
   const tone = active
-    ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-300 hover:bg-emerald-400/25'
+    ? 'border-emerald-300 bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
     : danger
-      ? 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+      ? 'border-rose-200 bg-rose-100 text-rose-600 hover:bg-rose-200'
+      : 'border-stone-200 bg-white/70 text-stone-600 hover:bg-white'
 
   return (
     <button
@@ -43,7 +43,7 @@ function ControlButton({
       </span>
 
       {badge ? (
-        <span className="absolute -right-1 -top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-cyan-400 px-1 text-[9px] font-bold leading-none text-slate-950">
+        <span className="absolute -right-1 -top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-none text-stone-900">
           {badge > 9 ? '9+' : badge}
         </span>
       ) : null}
@@ -72,7 +72,7 @@ export function BottomBar() {
   const unread = useGameStore((state) => state.unread)
   const toggleChat = useGameStore((state) => state.toggleChat)
 
-  const color = self?.color ?? '#38bdf8'
+  const color = self?.color ?? '#5b8fc9'
   const displayName = self?.name || selfName || 'Você'
 
   const handleToggleMic = () => {
@@ -91,23 +91,23 @@ export function BottomBar() {
         {/* Avatar + nome */}
         <div className="flex items-center gap-2 pl-2 pr-1">
           <span
-            className="grid h-9 w-9 place-items-center rounded-full text-sm font-bold text-slate-950 ring-2 ring-white/20"
+            className="grid h-9 w-9 place-items-center rounded-full text-sm font-bold text-stone-900 ring-2 ring-white/70"
             style={{ backgroundColor: color }}
           >
             {displayName.charAt(0).toUpperCase()}
           </span>
           <div className="hidden max-w-[7rem] sm:block">
-            <p className="truncate text-xs font-semibold text-slate-100">
+            <p className="truncate text-xs font-semibold text-stone-900">
               {displayName}
             </p>
-            <p className="flex items-center gap-1 text-[9px] text-emerald-400">
-              <span className="h-1 w-1 rounded-full bg-emerald-400" />
+            <p className="flex items-center gap-1 text-[9px] text-emerald-600">
+              <span className="h-1 w-1 rounded-full bg-emerald-500" />
               online
             </p>
           </div>
         </div>
 
-        <div className="mx-1 h-9 w-px bg-white/10" />
+        <div className="mx-1 h-9 w-px bg-stone-900/10" />
 
         {/* Controles */}
         <div className="flex items-center gap-1.5">

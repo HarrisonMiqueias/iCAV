@@ -20,11 +20,11 @@ function formatTime(ts: number) {
 function SystemMessage({ message }: { message: ChatMessage }) {
   return (
     <div className="my-1 flex items-center gap-2">
-      <span className="h-px flex-1 bg-white/5" />
-      <span className="text-center text-[9px] uppercase tracking-wider text-slate-500">
+      <span className="h-px flex-1 bg-stone-900/10" />
+      <span className="text-center text-[9px] uppercase tracking-wider text-stone-400">
         {message.text}
       </span>
-      <span className="h-px flex-1 bg-white/5" />
+      <span className="h-px flex-1 bg-stone-900/10" />
     </div>
   )
 }
@@ -36,29 +36,26 @@ function UserMessage({
   message: ChatMessage
   isSelf: boolean
 }) {
-  const color = message.color ?? '#38bdf8'
+  const color = message.color ?? '#5b8fc9'
 
   return (
     <div className="animate-fade-in">
       <div className="mb-0.5 flex items-baseline gap-1.5">
         <span
-          className="grid h-4 w-4 shrink-0 place-items-center rounded-full text-[8px] font-bold text-slate-950"
+          className="grid h-4 w-4 shrink-0 place-items-center rounded-full text-[8px] font-bold text-stone-900"
           style={{ backgroundColor: color }}
         >
           {message.name.charAt(0).toUpperCase()}
         </span>
-        <span
-          className="truncate text-[11px] font-semibold"
-          style={{ color }}
-        >
+        <span className="truncate text-[11px] font-semibold text-stone-800">
           {message.name}
-          {isSelf && <span className="ml-1 font-normal text-slate-500">(você)</span>}
+          {isSelf && <span className="ml-1 font-normal text-stone-400">(você)</span>}
         </span>
-        <span className="ml-auto shrink-0 text-[9px] tabular-nums text-slate-600">
+        <span className="ml-auto shrink-0 text-[9px] tabular-nums text-stone-400">
           {formatTime(message.ts)}
         </span>
       </div>
-      <p className="break-words pl-[1.375rem] text-xs leading-relaxed text-slate-200">
+      <p className="break-words pl-[1.375rem] text-xs leading-relaxed text-stone-700">
         {message.text}
       </p>
     </div>
@@ -129,16 +126,16 @@ export function ChatPanel() {
   return (
     <aside className="glass pointer-events-auto fixed bottom-24 right-4 top-4 z-30 flex w-[min(340px,calc(100vw-2rem))] animate-fade-in flex-col overflow-hidden">
       {/* Cabeçalho */}
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+      <header className="flex items-center justify-between border-b border-stone-900/10 px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-cyan-400/15 text-cyan-300">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-100 text-amber-700">
             <ChatIcon className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold leading-tight text-slate-100">
+            <h2 className="text-sm font-semibold leading-tight text-stone-900">
               Chat da sala
             </h2>
-            <p className="text-[10px] leading-tight text-slate-500">
+            <p className="text-[10px] leading-tight text-stone-500">
               {playerCount} {playerCount === 1 ? 'participante' : 'participantes'}
             </p>
           </div>
@@ -147,7 +144,7 @@ export function ChatPanel() {
         <button
           type="button"
           onClick={() => setChatOpen(false)}
-          className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-slate-100"
+          className="grid h-8 w-8 place-items-center rounded-lg text-stone-400 transition hover:bg-stone-900/5 hover:text-stone-700"
           title="Fechar chat (Esc)"
           aria-label="Fechar chat"
         >
@@ -162,10 +159,10 @@ export function ChatPanel() {
       >
         {messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-white/5 text-slate-500">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-stone-900/5 text-stone-400">
               <ChatIcon className="h-5 w-5" />
             </span>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-stone-500">
               Nenhuma mensagem ainda.
               <br />
               Diga oi para a equipe!
@@ -189,7 +186,7 @@ export function ChatPanel() {
       {/* Campo de envio */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-white/10 p-3"
+        className="flex items-center gap-2 border-t border-stone-900/10 p-3"
       >
         <input
           ref={inputRef}
@@ -199,12 +196,12 @@ export function ChatPanel() {
           maxLength={300}
           placeholder={connected ? 'Escreva uma mensagem...' : 'Reconectando...'}
           disabled={!connected}
-          className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-900/70 px-3 text-xs text-slate-100 placeholder:text-slate-600 outline-none transition focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/25 disabled:opacity-50"
+          className="h-10 min-w-0 flex-1 rounded-xl border border-stone-300/70 bg-white/80 px-3 text-xs text-stone-800 placeholder:text-stone-400 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-300/30 disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={!text.trim() || !connected}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-400 text-slate-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
           title="Enviar mensagem"
           aria-label="Enviar mensagem"
         >
@@ -213,7 +210,7 @@ export function ChatPanel() {
       </form>
 
       {!connected && (
-        <div className="bg-amber-500/15 px-4 py-1.5 text-center text-[10px] text-amber-300">
+        <div className="bg-amber-50 px-4 py-1.5 text-center text-[10px] text-amber-700">
           Reconectando ao servidor...
         </div>
       )}

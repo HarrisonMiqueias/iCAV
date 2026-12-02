@@ -25,15 +25,15 @@ export function NameTag({ name, color, micOn, camOn, isSelf }: NameTagProps) {
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
       <div className="flex flex-col items-center gap-1">
-        <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-slate-950/85 px-2.5 py-1 shadow-lg shadow-black/40 backdrop-blur-sm">
+        <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/80 bg-white/90 px-2.5 py-1 shadow-md shadow-stone-900/15 backdrop-blur-sm">
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: color }}
           />
-          <span className="text-[11px] font-semibold leading-none text-slate-100">
+          <span className="text-[11px] font-semibold leading-none text-stone-800">
             {name}
             {isSelf && (
-              <span className="ml-1 font-normal text-slate-400">(você)</span>
+              <span className="ml-1 font-normal text-stone-500">(você)</span>
             )}
           </span>
         </div>
@@ -41,12 +41,12 @@ export function NameTag({ name, color, micOn, camOn, isSelf }: NameTagProps) {
         {(!micOn || !camOn) && (
           <div className="flex items-center gap-1">
             {!micOn && (
-              <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-medium leading-none text-rose-300">
+              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-medium leading-none text-rose-700">
                 mudo
               </span>
             )}
             {!camOn && (
-              <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-medium leading-none text-amber-300">
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-medium leading-none text-amber-700">
                 sem câmera
               </span>
             )}
