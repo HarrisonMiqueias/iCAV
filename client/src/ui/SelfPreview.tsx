@@ -43,7 +43,7 @@ export function SelfPreview() {
   // Sem stream não há prévia (o aviso de permissão aparece no MediaNotice).
   if (!stream) return null
 
-  const hasVideo = stream.getVideoTracks().length > 0
+  const hasVideo = stream.getVideoTracks().some((track) => track.readyState === 'live')
   const showVideo = showingScreen || (hasVideo && camOn)
   const name = self?.name ?? 'Você'
 

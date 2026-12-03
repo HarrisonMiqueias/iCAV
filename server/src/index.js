@@ -30,8 +30,8 @@ import { Server } from 'socket.io'
 // ---------------------------------------------------------------------------
 const PORT = Number(process.env.PORT ?? 3001)
 
-/** Metade do lado do piso (o piso tem 20x20, então vai de -10 a +10). */
-const FLOOR_HALF = 10
+/** Metade do lado do piso (o piso tem 40x40, então vai de -20 a +20). */
+const FLOOR_HALF = 20
 
 /** Nome máximo aceito (mesma regra do client). */
 const MAX_NAME_LENGTH = 18
@@ -59,7 +59,7 @@ const PLAYER_COLORS = [
  */
 const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
   const angle = (i / 8) * Math.PI * 2
-  return { x: Math.cos(angle) * 2.1, z: Math.sin(angle) * 2.1 }
+  return { x: Math.cos(angle) * 4, z: Math.sin(angle) * 4 }
 })
 
 // ---------------------------------------------------------------------------

@@ -45,7 +45,7 @@ function Plant({ position }: { position: [number, number, number] }) {
 /** Cafeteira retrô em cima do balcão. */
 function CoffeeMachine() {
   return (
-    <group position={[6.2, 0.95, 4.2]}>
+    <group position={[12.0, 0.95, 9.7]}>
       <mesh position={[0, 0.2, 0]} castShadow>
         <boxGeometry args={[0.42, 0.4, 0.32]} />
         <meshStandardMaterial color="#e9e2d6" roughness={0.5} metalness={0.1} />
@@ -99,14 +99,14 @@ function WallArt() {
     x: number
     color: string
   }> = [
-    { x: -6.7, color: '#e0785f' },
-    { x: -4.3, color: '#4f9d8b' },
+    { x: -13.5, color: '#e0785f' },
+    { x: -9.5, color: '#4f9d8b' },
   ]
 
   return (
     <group>
       {frames.map((frame) => (
-        <group key={frame.x} position={[frame.x, 0.95, -8.37]}>
+        <group key={frame.x} position={[frame.x, 0.95, -14.87]}>
           <mesh>
             <boxGeometry args={[1.1, 0.8, 0.03]} />
             <meshStandardMaterial color="#f7ead8" roughness={0.8} />
@@ -127,23 +127,23 @@ export function Decor() {
 
   return (
     <group>
-      <Plant position={[9.35, 0, -9.35]} />
-      <Plant position={[9.35, 0, 9.35]} />
-      <Plant position={[-9.35, 0, 9.35]} />
+      <Plant position={[18.7, 0, -18.7]} />
+      <Plant position={[18.7, 0, 18.7]} />
+      <Plant position={[-18.7, 0, 18.7]} />
 
       <WallArt />
 
       <CoffeeMachine />
-      <Stool position={[4.8, 0, 5.0]} />
-      <Stool position={[6.2, 0, 5.0]} />
+      <Stool position={[10.0, 0, 10.6]} />
+      <Stool position={[12.0, 0, 10.6]} />
 
       {/* Faixa colorida no chão em volta do balcão (só estética) */}
       {cafe && (
         <mesh
-          position={[cafe.x, 0.03, cafe.z + 1.35]}
+          position={[cafe.x, 0.03, cafe.z + 2.0]}
           rotation={[-Math.PI / 2, 0, 0]}
         >
-          <planeGeometry args={[3.2, 0.05]} />
+          <planeGeometry args={[4.5, 0.05]} />
           <meshBasicMaterial
             color={cafe.accent}
             transparent

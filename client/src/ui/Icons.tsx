@@ -103,6 +103,28 @@ export function CloseIcon({ className = 'h-4 w-4' }: IconProps) {
   )
 }
 
+export function ExpandIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M4 10V4h6" />
+      <path d="M20 14v6h-6" />
+      <path d="M4 4l6 6" />
+      <path d="M20 20l-6-6" />
+    </svg>
+  )
+}
+
+export function CollapseIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M10 4v6H4" />
+      <path d="M14 20v-6h6" />
+      <path d="M10 10 4 4" />
+      <path d="M14 14l6 6" />
+    </svg>
+  )
+}
+
 export function SignalIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>

@@ -40,7 +40,7 @@ export function GameCanvas() {
       }}
       className="absolute inset-0"
     >
-      <fog attach="fog" args={[COLORS.background, 58, 140]} />
+      <fog attach="fog" args={[COLORS.background, 90, 180]} />
 
       <CameraRig />
 
@@ -56,30 +56,30 @@ export function GameCanvas() {
         color="#fff0d4"
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-15}
-        shadow-camera-right={15}
-        shadow-camera-top={15}
-        shadow-camera-bottom={-15}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
         shadow-camera-near={1}
-        shadow-camera-far={70}
+        shadow-camera-far={90}
         shadow-bias={-0.00035}
       />
       <directionalLight position={[-12, 10, -8]} intensity={0.28} color="#ffcf9f" />
 
       {/* Luz quente na área do café */}
       <pointLight
-        position={[5.5, 3.2, 5.5]}
-        intensity={6.5}
-        distance={13}
+        position={[11, 3.2, 11]}
+        intensity={9}
+        distance={22}
         decay={2}
         color="#ffab5e"
       />
 
       {/* Luz lilás suave na sala de reunião, para diferenciar as zonas */}
       <pointLight
-        position={[-5.5, 3, -5.5]}
-        intensity={3.5}
-        distance={10}
+        position={[-11, 3, -11]}
+        intensity={5}
+        distance={18}
         decay={2}
         color="#b8a2e8"
       />
@@ -101,7 +101,7 @@ export function GameCanvas() {
         zoomSpeed={0.8}
         minPolarAngle={0.72}
         maxPolarAngle={1.15}
-        minZoom={22}
+        minZoom={10}
         maxZoom={85}
       />
     </Canvas>

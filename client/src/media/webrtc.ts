@@ -187,6 +187,79 @@ function applyLocalMediaState() {
   for (const track of localStream.getVideoTracks()) track.enabled = camOn
 }
 
+/** Faixa de vídeo viva (a câmera pode ter sido encerrada para apagar o LED). */
+function getLiveVideoTrack(): MediaStreamTrack | null {
+  if (!localStream) return null
+  for (const track of localStream.getVideoTracks()) {
+    if (track.readyState === 'live') return track
+  }
+  return null
+}
+
+/** Substitui o stream local (novo objeto) para a prévia reagir na hora. */
+function replaceLocalStream(next: MediaStream | null) {
+  localStream = next
+  useMediaStore.getState().setLocalStream(next)
+}
+
+/**
+ * Encerra de fato a faixa de vídeo local.
+ *
+ * `track.enabled = false` apenas para de enviar quadros e mantém o dispositivo
+ * aberto — por isso a luz da webcam continuava acesa. Damos `stop()` na faixa
+ * para liberar a câmera e só então trocamos o sender por uma faixa preta.
+ */
+function stopCameraTracks() {
+  if (!localStream) return
+  const videos = localStream.getVideoTracks()
+  if (videos.length === 0) return
+
+  for (const track of videos) {
+    track.stop()
+    localStream.removeTrack(track)
+  }
+
+  // Reconstrói o stream só com as faixas restantes (áudio).
+  replaceLocalStream(new MediaStream(localStream.getTracks()))
+  applyScreenRouting()
+}
+
+/**
+ * (Re)abre a câmera depois de ela ter sido encerrada.
+ * Retorna a faixa viva ou null quando não há câmera/permissão.
+ */
+async function startCameraTrack(): Promise<MediaStreamTrack | null> {
+  const existing = getLiveVideoTrack()
+  if (existing) {
+    existing.enabled = true
+    return existing
+  }
+  if (!localStream) return null
+  if (!navigator.mediaDevices?.getUserMedia) return null
+
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({
+      video: {
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 24, max: 30 },
+        facingMode: 'user',
+      },
+    })
+    const track = media.getVideoTracks()[0]
+    if (!track) return null
+
+    // Mantém o áudio atual e troca apenas a faixa de vídeo.
+    const audioTracks = localStream.getTracks().filter((t) => t.kind === 'audio')
+    replaceLocalStream(new MediaStream([...audioTracks, track]))
+    applyScreenRouting()
+    return track
+  } catch (error) {
+    useMediaStore.getState().setError(describeMediaError(error))
+    return null
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Peer connections
 // ---------------------------------------------------------------------------
@@ -471,7 +544,7 @@ export function syncPeers() {
 function applyScreenRouting() {
   const { screenOn, connections } = useGameStore.getState()
   const nearby = new Set(connections.map((connection) => connection.id))
-  const cameraTrack = localStream?.getVideoTracks()[0] ?? null
+  const cameraTrack = getLiveVideoTrack()
   const fallbackTrack = cameraTrack ?? getPlaceholderVideoTrack()
 
   for (const [remoteId, sender] of videoSenders) {
@@ -581,9 +654,22 @@ export async function setMicEnabled(on: boolean) {
 export async function setCamEnabled(on: boolean) {
   useGameStore.getState().setCamOn(on)
 
-  if (on && !localStream) {
-    await ensureLocalMedia()
-    if (!localStream) useGameStore.getState().setCamOn(false)
+  if (on) {
+    if (!localStream) {
+      await ensureLocalMedia()
+      // Sem permissão/câmera: mantém o botão coerente com a realidade.
+      if (!localStream || !useGameStore.getState().camOn) {
+        useGameStore.getState().setCamOn(false)
+      }
+    } else {
+      // A câmera pode ter sido encerrada (para apagar o LED); reabre.
+      const track = await startCameraTrack()
+      if (!track) useGameStore.getState().setCamOn(false)
+    }
+  } else {
+    // Encerra a faixa de vídeo para apagar a luz física da câmera.
+    // A linha de vídeo continua negociada graças à faixa preta reservada.
+    stopCameraTracks()
   }
 
   applyLocalMediaState()

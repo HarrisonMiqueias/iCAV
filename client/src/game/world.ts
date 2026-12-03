@@ -4,29 +4,30 @@ import type { Wall, Zone } from '../types'
  * ============================================================================
  *  "Mapa" do escritório
  * ============================================================================
- *  O piso é um quadrado de 20x20 unidades centrado na origem, indo de
- *  -10 a +10 em X e Z. Todas as medidas abaixo estão nessas unidades.
+ *  O piso é um quadrado de 40x40 unidades centrado na origem, indo de
+ *  -20 a +20 em X e Z (o dobro do tamanho original). Todas as medidas abaixo
+ *  estão nessas unidades.
  * ============================================================================
  */
 
-export const FLOOR_SIZE = 20
+export const FLOOR_SIZE = 40
 export const FLOOR_HALF = FLOOR_SIZE / 2
 
 /** Raio de colisão do avatar (aprox. metade da largura dos ombros). */
-export const PLAYER_RADIUS = 0.38
+export const PLAYER_RADIUS = 0.42
 
-/** Velocidade em unidades por segundo. */
-export const PLAYER_SPEED = 4.2
+/** Velocidade em unidades por segundo (ajustada ao mapa maior). */
+export const PLAYER_SPEED = 6.5
 
 /**
- * Escala visual do avatar. O modelo base tem ~1.5 unidade de altura; 1.3
- * deixa o personagem mais legível na câmera isométrica sem cobrir o cenário.
+ * Escala visual do avatar. O modelo base tem ~1.5 unidade de altura; com o
+ * mapa maior, 1.75 mantém o personagem legível mesmo com a câmera afastada.
  * A etiqueta de nome (filha do mesmo grupo) acompanha a escala.
  */
-export const PLAYER_SCALE = 1.3
+export const PLAYER_SCALE = 1.75
 
 /** Distância máxima (em unidades) para considerar dois jogadores "próximos". */
-export const PROXIMITY_RADIUS = 2.6
+export const PROXIMITY_RADIUS = 3.0
 
 /** Limite de caracteres do nome (mesmo limite do servidor). */
 export const MAX_NAME_LENGTH = 18
@@ -42,20 +43,20 @@ export const ZONES: Zone[] = [
     name: 'Sala de Reunião',
     color: '#bda5e8',
     accent: '#5f4494',
-    x: -5.5,
-    z: -5.5,
-    width: 6,
-    depth: 6,
+    x: -11,
+    z: -11,
+    width: 8,
+    depth: 8,
   },
   {
     id: 'cafe',
     name: 'Área de Café',
     color: '#e8b585',
     accent: '#944c22',
-    x: 5.5,
-    z: 5.5,
-    width: 6,
-    depth: 6,
+    x: 11,
+    z: 11,
+    width: 8,
+    depth: 8,
   },
 ]
 
@@ -63,7 +64,7 @@ export const ZONES: Zone[] = [
  * Paredes e obstáculos.
  *
  * A Sala de Reunião tem paredes nos quatro lados, com uma porta (vão) na
- * parede leste (X = -2.5, entre Z = -6.2 e Z = -5.0).
+ * parede leste (X = -7, entre Z = -11.7 e Z = -10.3).
  * A Área de Café tem uma divisória baixa ao norte, com vão central, além de
  * um balcão.
  *
@@ -71,30 +72,30 @@ export const ZONES: Zone[] = [
  * então o que você vê é exatamente o que bloqueia o personagem.
  */
 export const WALLS: Wall[] = [
-  // --- Sala de Reunião -----------------------------------------------------
+  // --- Sala de Reunião (centro -11, -11; 8x8) ------------------------------
   // Parede norte
-  { x: -5.5, z: -8.5, width: 6.2, depth: 0.2, height: 1.6, color: '#d3c2ee' },
+  { x: -11, z: -15, width: 8.2, depth: 0.2, height: 1.6, color: '#d3c2ee' },
   // Parede oeste
-  { x: -8.5, z: -5.5, width: 0.2, depth: 6.2, height: 1.6, color: '#d3c2ee' },
+  { x: -15, z: -11, width: 0.2, depth: 8.2, height: 1.6, color: '#d3c2ee' },
   // Parede sul
-  { x: -5.5, z: -2.5, width: 6.2, depth: 0.2, height: 1.6, color: '#d3c2ee' },
-  // Parede leste - trecho superior (antes da porta)
-  { x: -2.5, z: -7.4, width: 0.2, depth: 2.2, height: 1.6, color: '#d3c2ee' },
+  { x: -11, z: -7, width: 8.2, depth: 0.2, height: 1.6, color: '#d3c2ee' },
+  // Parede leste - trecho superior (antes da porta, vão central de 1.4)
+  { x: -7, z: -13.35, width: 0.2, depth: 3.3, height: 1.6, color: '#d3c2ee' },
   // Parede leste - trecho inferior (depois da porta, encosta na parede sul)
-  { x: -2.5, z: -3.7, width: 0.2, depth: 2.4, height: 1.6, color: '#d3c2ee' },
+  { x: -7, z: -8.65, width: 0.2, depth: 3.3, height: 1.6, color: '#d3c2ee' },
 
-  // --- Área de Café --------------------------------------------------------
+  // --- Área de Café (centro 11, 11; 8x8) -----------------------------------
   // Divisória norte - trecho esquerdo
-  { x: 3.45, z: 2.5, width: 1.9, depth: 0.2, height: 1.1, color: '#dcbc92' },
-  // Divisória norte - trecho direito (vão central de 2.2 unidades)
-  { x: 7.55, z: 2.5, width: 1.9, depth: 0.2, height: 1.1, color: '#dcbc92' },
+  { x: 8.35, z: 7, width: 2.7, depth: 0.2, height: 1.1, color: '#dcbc92' },
+  // Divisória norte - trecho direito (vão central de 2.6 unidades)
+  { x: 13.65, z: 7, width: 2.7, depth: 0.2, height: 1.1, color: '#dcbc92' },
   // Balcão do café
-  { x: 5.5, z: 4.2, width: 2.6, depth: 0.7, height: 0.95, color: '#bd8a58' },
+  { x: 11, z: 9.7, width: 3.4, depth: 0.8, height: 0.95, color: '#bd8a58' },
 
   // --- Vasos de planta (apenas colisão; o visual está em Decor.tsx) -------
-  { x: 9.35, z: -9.35, width: 0.7, depth: 0.7, height: 1.2, visible: false },
-  { x: 9.35, z: 9.35, width: 0.7, depth: 0.7, height: 1.2, visible: false },
-  { x: -9.35, z: 9.35, width: 0.7, depth: 0.7, height: 1.2, visible: false },
+  { x: 18.7, z: -18.7, width: 0.7, depth: 0.7, height: 1.2, visible: false },
+  { x: 18.7, z: 18.7, width: 0.7, depth: 0.7, height: 1.2, visible: false },
+  { x: -18.7, z: 18.7, width: 0.7, depth: 0.7, height: 1.2, visible: false },
 ]
 
 /**

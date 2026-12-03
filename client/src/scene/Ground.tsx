@@ -132,7 +132,7 @@ export function Ground() {
         />
       </mesh>
 
-      {/* Grade 20x20 (1 unidade por célula) */}
+      {/* Grade 40x40 (1 unidade por célula) */}
       <gridHelper
         args={[FLOOR_SIZE, FLOOR_SIZE, COLORS.gridMajor, COLORS.gridMinor]}
         position={[0, 0.012, 0]}

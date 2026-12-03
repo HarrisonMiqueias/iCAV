@@ -2,14 +2,15 @@
 
 MVP de um escritório virtual inspirado no Gather, com:
 
-- Piso 20×20 em grade e câmera **ortográfica isométrica** (Three.js + React Three Fiber).
+- Piso 40×40 em grade e câmera **ortográfica isométrica** (Three.js + React Three Fiber).
 - **Zonas privadas** demarcadas (Sala de Reunião e Área de Café) e paredes com colisão.
 - **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada.
 - Movimento por **WASD/setas** e **clique no chão** (com deslize em paredes e rotação suave).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. O vídeo aparece em uma bolha sobre o avatar remoto; o áudio é liberado por **proximidade/zona**.
+- **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Para os demais, o avatar continua mostrando a câmera. Quem recebe vê a tela em um painel grande (com botão de tela cheia).
 - **Proximidade**: anel brilhante nos avatares e painel "Conectado com…" quando dois jogadores estão perto **ou** na mesma zona privada.
-- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera** e **chat lateral**.
+- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera**, **compartilhar tela** e **chat lateral**.
 
 ---
 
@@ -124,6 +125,7 @@ EchoCAV/
             ├── BottomBar.tsx
             ├── ChatPanel.tsx
             ├── SelfPreview.tsx  # prévia espelhada da própria câmera
+            ├── ScreenShareOverlay.tsx # painel grande da tela compartilhada
             ├── MediaNotice.tsx  # avisos de permissão/autoplay
             ├── Icons.tsx
             └── Logo.tsx
@@ -135,9 +137,9 @@ EchoCAV/
 
 | Evento (cliente → servidor) | Descrição |
 | --- | --- |
-| `player:join` `{ name, micOn, camOn, resume? }` | Entra na sala; servidor responde com `init`. |
+| `player:join` `{ name, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
 | `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
-| `player:media` `{ micOn, camOn }` | Estado de mic/câmera (a mídia vai via WebRTC). |
+| `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
 | `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
 | `chat:message` `{ text }` | Servidor valida e repassa para todos. |
 
@@ -147,7 +149,7 @@ EchoCAV/
 | `init` `{ self, players }` | Estado completo ao entrar/reconectar. |
 | `player:joined` `{ player }` | Novo jogador. |
 | `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |
-| `player:media` `{ id, micOn, camOn }` | Mudança de mic/câmera. |
+| `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela. |
 | `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador. |
 | `player:left` `{ id }` | Jogador saiu. |
 | `chat:message` | Mensagem de chat (ou mensagem de sistema). |
@@ -163,7 +165,14 @@ EchoCAV/
    vocês estão dentro do raio de proximidade **ou** na mesma zona privada.
    Fora disso o som continua tocando em silêncio (mute), então aproximar é
    instantâneo.
-6. Se o navegador bloquear o autoplay, aparece o botão **"Clique para ativar"**.
+6. **Tela**: `getDisplayMedia` captura a tela, mas a faixa só é trocada nas
+   conexões de quem está por perto (`replaceTrack`, sem renegociar o SDP).
+   Quem está longe continua recebendo a câmera. Quem recebe a tela vê um
+   painel ampliado, com opção de tela cheia.
+7. **Desligar a câmera** encerra a faixa (`track.stop()`), liberando o
+   dispositivo e apagando a luz física da webcam. Ao religar, uma nova faixa
+   é capturada e reinserida nas conexões.
+8. Se o navegador bloquear o autoplay, aparece o botão **"Clique para ativar"**.
 
 ---
 
@@ -175,6 +184,8 @@ EchoCAV/
 - **Cores da grade e do piso**: `COLORS` em `client/src/game/world.ts`.
 - **Tamanho da bolha de vídeo**: classe `w-[132px]` em
   `client/src/scene/RemoteVideoBubble.tsx`.
+- **Painel da tela compartilhada**: `client/src/ui/ScreenShareOverlay.tsx`.
+- **Captura de câmera/tela**: `client/src/media/webrtc.ts`.
 - **Servidores STUN**: `ICE_SERVERS` em `client/src/media/webrtc.ts`.
   Para atravessar NATs restritivos, adicione um TURN (ex.: coturn).
 - **Porta do servidor**: variável `PORT` (ex.: `PORT=4000 npm run dev`).
@@ -193,6 +204,7 @@ EchoCAV/
 | Botão "Clique para ativar" apareceu | Política de autoplay do navegador. Clique no botão para liberar o som. |
 | Vídeo não conecta entre redes diferentes | NAT restritivo. Configure um servidor TURN em `ICE_SERVERS`. |
 | Câmera não aparece | Confira se ela está ligada no botão da barra inferior e se nenhum outro app está usando o dispositivo. |
+| A luz da webcam continua acesa | Desligar a câmera encerra a faixa com `track.stop()`. Se a luz persistir, verifique se outro aplicativo está usando a câmera. |
 
 ---
 

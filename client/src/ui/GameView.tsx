@@ -7,6 +7,7 @@ import { ChatPanel } from './ChatPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
 import { MediaNotice } from './MediaNotice'
 import { RoomHud } from './RoomHud'
+import { ScreenShareOverlay } from './ScreenShareOverlay'
 import { SelfPreview } from './SelfPreview'
 
 /**
@@ -27,6 +28,8 @@ export function GameView() {
       <BottomBar />
       <ChatPanel />
       <MediaNotice />
+      {/* Tela compartilhada ampliada (só quem está por perto recebe). */}
+      <ScreenShareOverlay />
       {/* Elementos <audio> invisíveis: som dos jogadores remotos. */}
       <RemoteAudioMixer />
     </div>
