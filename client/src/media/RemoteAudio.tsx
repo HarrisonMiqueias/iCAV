@@ -3,6 +3,7 @@ import { useGameStore } from '../store'
 import {
   registerRemoteAudio,
   reportAudioBlocked,
+  reportAudioPlaying,
   unregisterRemoteAudio,
 } from './audioUnlock'
 import { useMediaStore } from './mediaStore'
@@ -24,30 +25,101 @@ interface RemoteAudioStreamProps {
 function RemoteAudioStream({ playerId, stream, audible }: RemoteAudioStreamProps) {
   const audioRef = useRef<HTMLAudioElement>(null)
 
+  // O `play()` é assíncrono; guardamos o estado de audibilidade mais recente
+  // para desmutar corretamente mesmo se ele mudar durante o await.
+  const audibleRef = useRef(audible)
+  audibleRef.current = audible
+
+  // Só liberamos o som depois que a reprodução realmente começou. Sem isso,
+  // o efeito de `audible` desmutaria no mesmo commit em que o play() começa,
+  // anulando a estratégia de "autoplay mudo".
+  const readyRef = useRef(false)
+
   useEffect(() => {
     const element = audioRef.current
     if (!element) return
 
     element.srcObject = stream
-    element.muted = !audible
     registerRemoteAudio(element)
 
-    element.play().catch(() => reportAudioBlocked())
+    // Começamos SEMPRE mudos. Autoplay mudo é permitido por todos os
+    // navegadores; só depois que o play() resolve nós desmutamos se o
+    // jogador estiver no raio de voz. Isso elimina o falso aviso de
+    // "o navegador bloqueou o áudio" ao entrar na sala.
+    element.muted = true
+    readyRef.current = false
+
+    let cancelled = false
+
+    // O evento `playing` cobre também o caso em que quem iniciou a reprodução
+    // foi o `unlockRemoteAudio()` (clique/gesto), e não este efeito.
+    const handlePlaying = () => {
+      if (cancelled) return
+      readyRef.current = true
+      element.muted = !audibleRef.current
+      if (!element.muted) reportAudioPlaying()
+    }
+    element.addEventListener('playing', handlePlaying)
+
+    element
+      .play()
+      .then(() => {
+        if (cancelled) return
+        readyRef.current = true
+        element.muted = !audibleRef.current
+        if (!element.muted) reportAudioPlaying()
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        // AbortError = stream/elemento trocado no meio do play(); não é
+        // bloqueio do navegador. Só o NotAllowedError merece o aviso.
+        if ((error as { name?: string } | null)?.name === 'NotAllowedError') {
+          reportAudioBlocked()
+        }
+      })
 
     return () => {
+      cancelled = true
+      readyRef.current = false
+      element.removeEventListener('playing', handlePlaying)
       unregisterRemoteAudio(element)
       element.pause()
       element.srcObject = null
     }
-    // `audible` é aplicado no efeito abaixo; aqui só recriamos ao trocar stream.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream])
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.muted = !audible
+    const element = audioRef.current
+    if (!element) return
+
+    // A primeira reprodução ainda está acontecendo; o handler acima aplica
+    // `audibleRef.current` assim que ela começar.
+    if (!readyRef.current) return
+
+    if (element.paused) {
+      // O navegador pode ter pausado o elemento (ex.: antes de um gesto).
+      // Recomeçamos mudo e só desmutamos quando o play() for aceito.
+      element.muted = true
+      element
+        .play()
+        .then(() => {
+          element.muted = !audibleRef.current
+          if (!element.muted) reportAudioPlaying()
+        })
+        .catch((error: unknown) => {
+          if ((error as { name?: string } | null)?.name === 'NotAllowedError') {
+            reportAudioBlocked()
+          }
+        })
+      return
+    }
+
+    element.muted = !audible
+    if (!element.muted) reportAudioPlaying()
   }, [audible])
 
-  return <audio ref={audioRef} autoPlay playsInline data-remote-audio={playerId} />
+  // Sem `autoPlay`: quem inicia é o efeito acima, já com o elemento mudo.
+  return <audio ref={audioRef} playsInline data-remote-audio={playerId} />
 }
 
 /**

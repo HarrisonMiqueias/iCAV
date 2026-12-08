@@ -22,8 +22,12 @@ import { useMediaStore } from './mediaStore'
  *  Isso evita "glare" (as duas pontas ofertando ao mesmo tempo) sem precisar
  *  do padrão completo de perfect negotiation.
  *
- *  Observação: usamos apenas STUN público. Em redes com NAT simétrico é
- *  necessário um servidor TURN para o áudio/vídeo atravessar; veja o README.
+ *  Recuperação: se o ICE cair (`disconnected`/`failed`), tentamos alguns
+ *  ICE restarts e, se ainda não voltar, recriamos a RTCPeerConnection do
+ *  zero automaticamente — o mesmo efeito de sair e entrar na sala.
+ *
+ *  Observação: por padrão usamos STUN público. Em redes com NAT simétrico é
+ *  necessário um TURN (configurável por `VITE_TURN_*`); veja o README.
  * ============================================================================
  */
 
@@ -36,6 +40,43 @@ const ICE_SERVERS: RTCIceServer[] = [
     ],
   },
 ]
+
+/**
+ * TURN opcional (relay de mídia).
+ *
+ * STUN só descobre o IP público. Quando as duas pontas estão atrás de NAT
+ * simétrico/CGNAT, ou a rede muda no meio da chamada, não existe caminho P2P
+ * e a mídia morre. Com um TURN configurado, a reconexão automática consegue
+ * atravessar essas redes em vez de exigir que o usuário saia e entre de novo.
+ *
+ * No build (Vercel), defina:
+ *   VITE_TURN_URL=turn:host:3478,turns:host:5349
+ *   VITE_TURN_USERNAME=usuario
+ *   VITE_TURN_CREDENTIAL=senha
+ */
+const turnUrl = (import.meta.env.VITE_TURN_URL as string | undefined)?.trim()
+const turnUsername = import.meta.env.VITE_TURN_USERNAME as string | undefined
+const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined
+
+if (turnUrl) {
+  ICE_SERVERS.push({
+    urls: turnUrl
+      .split(',')
+      .map((url) => url.trim())
+      .filter(Boolean),
+    username: turnUsername,
+    credential: turnCredential,
+  })
+}
+
+/** Tempo que uma conexão pode ficar "disconnected" antes de tentar recuperar. */
+const RECOVERY_GRACE_MS = 4000
+
+/** Quantos ICE restarts tentamos antes de reconstruir a conexão do zero. */
+const MAX_ICE_RESTARTS = 2
+
+/** Intervalo mínimo entre reconstruções completas do mesmo peer. */
+const REBUILD_COOLDOWN_MS = 8000
 
 /** Stream local (mic + câmera). Fica em memória para não pedir permissão 2x. */
 let localStream: MediaStream | null = null
@@ -52,8 +93,21 @@ const pendingIce = new Map<string, RTCIceCandidateInit[]>()
 /** Fila por peer: serializa oferta/resposta/candidatos na ordem correta. */
 const signalQueues = new Map<string, Promise<void>>()
 
-/** Momento da última tentativa de recuperar uma conexão que falhou. */
-const lastRestart = new Map<string, number>()
+/** Momento da última reconstrução completa de uma conexão. */
+const lastRebuild = new Map<string, number>()
+
+/** ICE restarts já tentados desde a última conexão saudável. */
+const recoveryAttempts = new Map<string, number>()
+
+/** Timers de recuperação (evita reagendar a cada evento de ICE). */
+const recoveryTimers = new Map<string, number>()
+
+/**
+ * Stream remoto montado por peer.
+ * Mantemos um único MediaStream por jogador e acrescentamos todas as faixas
+ * nele, em vez de confiar em `event.streams[0]` (que pode variar por faixa).
+ */
+const remoteMediaStreams = new Map<string, MediaStream>()
 
 /**
  * Compartilhamento de tela.
@@ -340,36 +394,215 @@ function createPeer(remoteId: string): RTCPeerConnection | null {
   }
 
   pc.ontrack = (event) => {
-    // O Firefox/Chrome entregam o MediaStream completo em `event.streams`.
-    const stream = event.streams[0] ?? new MediaStream([event.track])
+    // Mantém UM MediaStream por peer e acrescenta cada faixa nele.
+    //
+    // Antes usávamos `event.streams[0]` diretamente. Quando o jogador não tem
+    // câmera, o vídeo placeholder chega em OUTRO stream (placeholderStream) e
+    // acabava sobrescrevendo o stream que continha o áudio — o <audio> então
+    // tocava um stream só de vídeo e o som sumia.
+    let stream = remoteMediaStreams.get(remoteId)
+    if (!stream) {
+      stream = new MediaStream()
+      remoteMediaStreams.set(remoteId, stream)
+    }
+
+    if (!stream.getTracks().some((track) => track.id === event.track.id)) {
+      stream.addTrack(event.track)
+    }
+
     useMediaStore.getState().setRemoteStream(remoteId, stream)
   }
 
   pc.onconnectionstatechange = () => {
-    const state = pc.connectionState
+    if (peers.get(remoteId) !== pc) return
 
-    if (state === 'failed') {
-      // Tenta recuperar uma vez a cada 5s (ex.: troca de rede).
-      const now = Date.now()
-      if (now - (lastRestart.get(remoteId) ?? 0) > 5000) {
-        lastRestart.set(remoteId, now)
-        try {
-          pc.restartIce()
-        } catch {
-          /* ignorado */
-        }
-        if (isInitiator(remoteId)) {
-          enqueue(remoteId, () => negotiate(remoteId, pc))
-        }
-      }
+    switch (pc.connectionState) {
+      case 'connected':
+        markHealthy(remoteId)
+        break
+      case 'failed':
+        scheduleRecovery(remoteId, pc, 0)
+        break
+      case 'disconnected':
+        // Dá uma janela para o ICE se recuperar sozinho (ex.: troca de Wi-Fi).
+        scheduleRecovery(remoteId, pc, RECOVERY_GRACE_MS)
+        break
     }
+  }
 
-    if (state === 'connected') {
-      lastRestart.delete(remoteId)
+  // `connectionState` nem sempre reflete a saúde do ICE em todos os
+  // navegadores; acompanhamos o estado de ICE também.
+  pc.oniceconnectionstatechange = () => {
+    if (peers.get(remoteId) !== pc) return
+
+    const state = pc.iceConnectionState
+    if (state === 'connected' || state === 'completed') {
+      markHealthy(remoteId)
+      return
+    }
+    if (state === 'failed') {
+      scheduleRecovery(remoteId, pc, 0)
+      return
+    }
+    if (state === 'disconnected') {
+      scheduleRecovery(remoteId, pc, RECOVERY_GRACE_MS)
     }
   }
 
   return pc
+}
+
+/** Conexão voltou a ficar saudável: zera tentativas e timers. */
+function markHealthy(remoteId: string) {
+  clearRecovery(remoteId)
+  recoveryAttempts.delete(remoteId)
+}
+
+/** Cancela um timer de recuperação agendado. */
+function clearRecovery(remoteId: string) {
+  const timer = recoveryTimers.get(remoteId)
+  if (timer === undefined) return
+  window.clearTimeout(timer)
+  recoveryTimers.delete(remoteId)
+}
+
+/**
+ * Agenda uma tentativa de recuperação.
+ * `delay = 0` para falhas definitivas; para `disconnected` usamos uma janela
+ * de tolerância, porque trocas rápidas de rede costumam se resolver sozinhas.
+ */
+function scheduleRecovery(
+  remoteId: string,
+  pc: RTCPeerConnection,
+  delay: number
+) {
+  if (recoveryTimers.has(remoteId)) return
+
+  const timer = window.setTimeout(() => {
+    recoveryTimers.delete(remoteId)
+
+    // A conexão pode ter sido trocada/fechada enquanto o timer corria.
+    if (peers.get(remoteId) !== pc) return
+
+    const connection = pc.connectionState
+    const ice = pc.iceConnectionState
+    const healthy =
+      connection === 'connected' ||
+      ice === 'connected' ||
+      ice === 'completed'
+
+    if (healthy) {
+      markHealthy(remoteId)
+      return
+    }
+
+    attemptRecovery(remoteId, pc)
+  }, delay)
+
+  recoveryTimers.set(remoteId, timer)
+}
+
+/**
+ * Tenta recuperar uma conexão morta.
+ *
+ * 1. reinicia o ICE e renegocia (o iniciador manda a oferta);
+ * 2. se ainda não voltar, reconstrói a RTCPeerConnection do zero — o mesmo
+ *    efeito de sair e entrar na sala, porém automático.
+ */
+function attemptRecovery(remoteId: string, pc: RTCPeerConnection) {
+  if (peers.get(remoteId) !== pc) return
+  if (pc.signalingState === 'closed') return
+
+  const attempts = recoveryAttempts.get(remoteId) ?? 0
+  if (attempts >= MAX_ICE_RESTARTS) {
+    if (isInitiator(remoteId)) {
+      rebuildPeer(remoteId, true)
+    } else {
+      // Pede ao iniciador para coordenar a reconstrução.
+      emitSignal(remoteId, { type: 'rebuild' })
+    }
+    return
+  }
+
+  recoveryAttempts.set(remoteId, attempts + 1)
+
+  emitSignal(remoteId, { type: 'reconnect' })
+  try {
+    pc.restartIce()
+  } catch {
+    /* navegador sem suporte: a reconstrução completa cobre esse caso */
+  }
+
+  if (isInitiator(remoteId)) {
+    enqueue(remoteId, () => negotiate(remoteId, pc, true))
+  }
+}
+
+/**
+ * Recebe um pedido de reconexão do outro lado.
+ * Não devolve outro pedido (evita ping-pong): apenas reinicia o ICE e, se
+ * formos o iniciador, refaz a oferta.
+ */
+function handleReconnectRequest(remoteId: string, pc: RTCPeerConnection) {
+  if (peers.get(remoteId) !== pc) return
+
+  const attempts = (recoveryAttempts.get(remoteId) ?? 0) + 1
+  recoveryAttempts.set(remoteId, attempts)
+
+  try {
+    pc.restartIce()
+  } catch {
+    /* ignorado */
+  }
+
+  if (!isInitiator(remoteId)) return
+
+  if (attempts >= MAX_ICE_RESTARTS) {
+    rebuildPeer(remoteId, true)
+    return
+  }
+
+  enqueue(remoteId, () => negotiate(remoteId, pc, true))
+}
+
+/**
+ * Descarta a conexão atual e cria outra do zero.
+ *
+ * Só o iniciador coordena: ele avisa o outro lado (`notify`) e os dois
+ * recriam juntos. Assim não ficamos com duas ofertas concorrentes.
+ */
+function rebuildPeer(remoteId: string, notify: boolean) {
+  if (notify) {
+    const now = Date.now()
+    if (now - (lastRebuild.get(remoteId) ?? 0) < REBUILD_COOLDOWN_MS) {
+      const pc = peers.get(remoteId)
+      if (pc) scheduleRecovery(remoteId, pc, REBUILD_COOLDOWN_MS)
+      return
+    }
+    lastRebuild.set(remoteId, now)
+    emitSignal(remoteId, { type: 'rebuild' })
+  }
+
+  closePeer(remoteId)
+
+  const pc = createPeer(remoteId)
+  if (pc && isInitiator(remoteId)) {
+    enqueue(remoteId, () => negotiate(remoteId, pc, true))
+  }
+
+  // O novo sender começa com a câmera/placeholder; se o jogador estiver
+  // compartilhando a tela, reaplica o roteamento para quem está por perto.
+  applyScreenRouting()
+}
+
+/** Trata um pedido de reconstrução vindo do outro lado. */
+function handleRebuildRequest(remoteId: string) {
+  if (isInitiator(remoteId)) {
+    // Este lado é o dono da negociação; coordena a reconstrução.
+    rebuildPeer(remoteId, true)
+  } else {
+    rebuildPeer(remoteId, false)
+  }
 }
 
 /** Fecha uma conexão e limpa o stream remoto associado. */
@@ -380,6 +613,7 @@ function closePeer(remoteId: string) {
   pc.onicecandidate = null
   pc.ontrack = null
   pc.onconnectionstatechange = null
+  pc.oniceconnectionstatechange = null
 
   try {
     pc.close()
@@ -390,14 +624,17 @@ function closePeer(remoteId: string) {
   peers.delete(remoteId)
   pendingIce.delete(remoteId)
   signalQueues.delete(remoteId)
-  lastRestart.delete(remoteId)
+  clearRecovery(remoteId)
+  recoveryAttempts.delete(remoteId)
   videoSenders.delete(remoteId)
+  remoteMediaStreams.delete(remoteId)
   useMediaStore.getState().removeRemoteStream(remoteId)
 }
 
 /** Fecha todas as conexões (usado em disconnect/reconexão). */
 export function closeAllPeers() {
   for (const id of [...peers.keys()]) closePeer(id)
+  lastRebuild.clear()
 }
 
 /** Envia um sinal pelo Socket.io, se ainda estivermos conectados. */
@@ -418,11 +655,20 @@ function enqueue(remoteId: string, task: () => Promise<void>) {
   signalQueues.set(remoteId, next)
 }
 
-/** Cria a oferta (somente o iniciador). */
-async function negotiate(remoteId: string, pc: RTCPeerConnection) {
+/**
+ * Cria a oferta (somente o iniciador).
+ * `force` permite renegociar mesmo se `connectionState` ainda disser
+ * "connected" (caso de um ICE restart que precisa de nova oferta).
+ */
+async function negotiate(
+  remoteId: string,
+  pc: RTCPeerConnection,
+  force = false
+) {
   if (!isInitiator(remoteId)) return
+  if (peers.get(remoteId) !== pc) return
   if (pc.signalingState !== 'stable') return
-  if (pc.connectionState === 'connected') return
+  if (!force && pc.connectionState === 'connected') return
 
   const offer = await pc.createOffer()
   await pc.setLocalDescription(offer)
@@ -464,6 +710,18 @@ function handleSignal(payload: {
     let pc: RTCPeerConnection | null = peers.get(from) ?? null
     if (!pc) pc = createPeer(from)
     if (!pc) return
+
+    // Pedido de reconexão: o outro lado detectou que a mídia parou.
+    if (data.type === 'reconnect') {
+      handleReconnectRequest(from, pc)
+      return
+    }
+
+    // Pedido de reconstrução completa da conexão (equivalente a sair/entrar).
+    if (data.type === 'rebuild') {
+      handleRebuildRequest(from)
+      return
+    }
 
     if (data.type === 'offer' && data.sdp) {
       await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
@@ -725,6 +983,7 @@ export function teardownMedia() {
   }
   useMediaStore.getState().setLocalStream(null)
   useMediaStore.getState().setScreenStream(null)
+  useMediaStore.getState().setAudioBlocked(false)
   useGameStore.getState().setScreenOn(false)
 }
 
@@ -749,6 +1008,24 @@ export function startWebRTC() {
   socket.on('rtc:signal', onSignal)
   socket.on('disconnect', onDisconnect)
   socket.on('connect', onConnect)
+
+  // Rede de segurança: alguns navegadores não emitem todos os eventos de ICE
+  // (principalmente ao trocar de rede). A varredura garante que uma conexão
+  // morta acabe entrando no fluxo de recuperação.
+  const healthCheck = window.setInterval(() => {
+    if (useGameStore.getState().status !== 'online') return
+
+    for (const [remoteId, pc] of peers) {
+      const connection = pc.connectionState
+      const ice = pc.iceConnectionState
+
+      if (connection === 'failed' || ice === 'failed') {
+        scheduleRecovery(remoteId, pc, 0)
+      } else if (connection === 'disconnected' || ice === 'disconnected') {
+        scheduleRecovery(remoteId, pc, RECOVERY_GRACE_MS)
+      }
+    }
+  }, 5000)
 
   // Sempre que a lista de IDs mudar (entrou/saiu/reconectou), realinha.
   // Comparamos apenas os ids porque posições/mídia mudam a 15 Hz e não
@@ -779,6 +1056,7 @@ export function startWebRTC() {
 
   return () => {
     unsubscribe()
+    window.clearInterval(healthCheck)
     socket.off('rtc:signal', onSignal)
     socket.off('disconnect', onDisconnect)
     socket.off('connect', onConnect)

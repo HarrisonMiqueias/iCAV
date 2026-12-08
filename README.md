@@ -172,7 +172,13 @@ EchoCAV/
 7. **Desligar a câmera** encerra a faixa (`track.stop()`), liberando o
    dispositivo e apagando a luz física da webcam. Ao religar, uma nova faixa
    é capturada e reinserida nas conexões.
-8. Se o navegador bloquear o autoplay, aparece o botão **"Clique para ativar"**.
+8. O `<audio>` remoto começa **mudo** (autoplay mudo é sempre permitido) e só
+   é desmutado depois que o `play()` é aceito. Assim o falso aviso de áudio
+   bloqueado não aparece; se o navegador realmente bloquear, surge o botão
+   **"Clique para ativar"**, que também é liberado por qualquer clique/tecla.
+9. Se o ICE cair (`disconnected`/`failed`), o app tenta **ICE restart** e, se
+   ainda não voltar, **recria a `RTCPeerConnection` automaticamente** — o mesmo
+   efeito de sair e entrar na sala, sem precisar fazer nada.
 
 ---
 
@@ -187,7 +193,9 @@ EchoCAV/
 - **Painel da tela compartilhada**: `client/src/ui/ScreenShareOverlay.tsx`.
 - **Captura de câmera/tela**: `client/src/media/webrtc.ts`.
 - **Servidores STUN**: `ICE_SERVERS` em `client/src/media/webrtc.ts`.
-  Para atravessar NATs restritivos, adicione um TURN (ex.: coturn).
+- **TURN**: configure `VITE_TURN_URL`, `VITE_TURN_USERNAME` e
+  `VITE_TURN_CREDENTIAL` no `client/.env` (ou na Vercel). É o que permite
+  atravessar NAT simétrico/CGNAT e recuperar a mídia quando a rede muda.
 - **Porta do servidor**: variável `PORT` (ex.: `PORT=4000 npm run dev`).
 - **URL do servidor no client**: crie `client/.env` com
   `VITE_SERVER_URL=http://192.168.0.10:3001`.
@@ -201,8 +209,9 @@ EchoCAV/
 | Não aparece o pedido de permissão | O navegador já bloqueou o site. Clique no cadeado da barra de endereço e libere microfone/câmera; recarregue. |
 | Aviso de "endereço não seguro" | Você abriu por IP HTTP. Use `localhost` ou HTTPS (obrigatório para `getUserMedia`). |
 | Áudio mudo mesmo perto | Verifique se o outro jogador não está "mudo" (badge na etiqueta). Confira também o volume da aba/sistema. |
-| Botão "Clique para ativar" apareceu | Política de autoplay do navegador. Clique no botão para liberar o som. |
-| Vídeo não conecta entre redes diferentes | NAT restritivo. Configure um servidor TURN em `ICE_SERVERS`. |
+| Botão "Clique para ativar" apareceu | Política de autoplay. Clique em qualquer lugar da página (ou no botão) para liberar o som; o aviso some sozinho. |
+| Áudio para nos dois sentidos e volta ao sair/entrar | Falha de ICE/NAT. O app já tenta recuperar sozinho; se acontecer sempre, configure um TURN. |
+| Vídeo não conecta entre redes diferentes | NAT restritivo. Configure um servidor TURN (`VITE_TURN_*`). |
 | Câmera não aparece | Confira se ela está ligada no botão da barra inferior e se nenhum outro app está usando o dispositivo. |
 | A luz da webcam continua acesa | Desligar a câmera encerra a faixa com `track.stop()`. Se a luz persistir, verifique se outro aplicativo está usando a câmera. |
 
@@ -214,7 +223,8 @@ EchoCAV/
 - No plano free do Render o servidor hiberna após inatividade; a primeira
   conexão pode levar ~1 minuto (o app avisa e o Socket.io reconecta sozinho).
 - Sem autenticação, sem persistência e sem gravação.
-- Conexões P2P usam apenas STUN público; redes com NAT simétrico exigem TURN.
+- Conexões P2P usam STUN público por padrão; redes com NAT simétrico exigem um
+  TURN (configurável por `VITE_TURN_*`).
 - Sala pequena: uma `RTCPeerConnection` por par. Para dezenas de jogadores,
   seria necessário um SFU (LiveKit, mediasoup etc.).
 - A colisão usa AABBs e movimento eixo a eixo (sem pathfinding por grafo);
@@ -265,9 +275,8 @@ sala. Por isso o Socket.io fica no Render.
 - [ ] Duas abas no domínio da Vercel: os avatares aparecem, o vídeo do outro
       carrega e o áudio libera ao chegar perto.
 - [ ] O navegador pede permissão de mic/câmera (a Vercel já entrega HTTPS).
-- [ ] Se o vídeo não conectar entre redes diferentes, configure um **TURN**
-      em `ICE_SERVERS` (`client/src/media/webrtc.ts`) — STUN sozinho não
-      atravessa NAT simétrico.
+- [ ] Se o vídeo/áudio não conectar entre redes diferentes, configure um
+      **TURN** (`VITE_TURN_*`) — STUN sozinho não atravessa NAT simétrico.
 
 ### 8.4 Custos e limites
 
