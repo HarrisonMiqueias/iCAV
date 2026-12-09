@@ -7,9 +7,9 @@ export interface PlayerState {
   id: string
   name: string
   color: string
-  /** Posição no eixo X do mundo (o piso vai de -10 a +10). */
+  /** Posição no eixo X do mundo (o piso vai de -20 a +20). */
   x: number
-  /** Posição no eixo Z do mundo (o piso vai de -10 a +10). */
+  /** Posição no eixo Z do mundo (o piso vai de -20 a +20). */
   z: number
   /** Rotação em radianos no eixo Y (0 = olhando para +Z). */
   rotation: number

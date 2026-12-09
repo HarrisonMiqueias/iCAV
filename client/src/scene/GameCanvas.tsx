@@ -66,22 +66,31 @@ export function GameCanvas() {
       />
       <directionalLight position={[-12, 10, -8]} intensity={0.28} color="#ffcf9f" />
 
-      {/* Luz quente na área do café */}
+      {/* Luz quente na área do café (acompanha o novo centro da zona) */}
       <pointLight
-        position={[11, 3.2, 11]}
-        intensity={9}
-        distance={22}
+        position={[12.5, 3.4, 12.5]}
+        intensity={10}
+        distance={24}
         decay={2}
         color="#ffab5e"
       />
 
       {/* Luz lilás suave na sala de reunião, para diferenciar as zonas */}
       <pointLight
-        position={[-11, 3, -11]}
-        intensity={5}
-        distance={18}
+        position={[-12.5, 3, -12.5]}
+        intensity={6.5}
+        distance={20}
         decay={2}
         color="#b8a2e8"
+      />
+
+      {/* Luz neutra no escritório aberto (canto nordeste) */}
+      <pointLight
+        position={[12.5, 2.8, -12.5]}
+        intensity={3.5}
+        distance={16}
+        decay={2}
+        color="#dce6ff"
       />
 
       <Suspense fallback={null}>
