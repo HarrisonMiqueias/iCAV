@@ -2,6 +2,7 @@ import { useProximity } from '../hooks/useProximity'
 import { RemoteAudioMixer } from '../media/RemoteAudio'
 import { useWebRTC } from '../media/useWebRTC'
 import { GameCanvas } from '../scene/GameCanvas'
+import { SceneBackdrop } from '../scene/SceneBackdrop'
 import { BottomBar } from './BottomBar'
 import { ChatPanel } from './ChatPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
@@ -21,6 +22,8 @@ export function GameView() {
 
   return (
     <div className="absolute inset-0">
+      {/* Paisagem desfocada atrás do piso (o canvas é transparente). */}
+      <SceneBackdrop />
       <GameCanvas />
       <RoomHud />
       <ConnectionsPanel />
