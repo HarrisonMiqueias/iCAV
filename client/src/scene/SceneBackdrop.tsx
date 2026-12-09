@@ -2,13 +2,13 @@
  * ============================================================================
  *  Fundo do escritório
  * ============================================================================
- *  Paisagem desfocada (montanhas ao entardecer) exibida atrás do piso 3D.
+ *  Paisagem desfocada (floresta enevoada) exibida atrás do piso 3D.
  *  O canvas do GameCanvas é transparente (`alpha: true`), então esta camada
  *  aparece ao redor do mapa sem bloquear cliques — ela tem `pointer-events:
  *  none` e fica sempre atrás dos elementos de interface.
  *
- *  O véu e a vinheta por cima servem para integrar a imagem à paleta quente
- *  do app e manter os painéis de vidro legíveis em qualquer resolução.
+ *  O véu e a vinheta por cima servem para integrar a imagem à paleta do app
+ *  e manter os painéis de vidro legíveis em qualquer resolução.
  * ============================================================================
  */
 export function SceneBackdrop() {
@@ -21,17 +21,17 @@ export function SceneBackdrop() {
       <div
         className="absolute -inset-[8%] bg-cover bg-center"
         style={{
-          backgroundImage: "url('/backdrops/montanhas-dourado.svg')",
+          backgroundImage: "url('/backdrops/floresta-neblina.svg')",
           filter: 'blur(6px) saturate(1.02)',
         }}
       />
 
-      {/* Véu quente: clareia o topo e aprofunda um pouco a base. */}
+      {/* Véu suave: clareia o topo e aprofunda um pouco a base. */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(255, 244, 224, 0.22) 0%, rgba(255, 228, 196, 0.06) 45%, rgba(63, 45, 66, 0.24) 100%)',
+            'linear-gradient(180deg, rgba(250, 244, 220, 0.2) 0%, rgba(244, 236, 208, 0.04) 45%, rgba(43, 62, 48, 0.26) 100%)',
         }}
       />
 
@@ -40,7 +40,7 @@ export function SceneBackdrop() {
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 48%, rgba(20, 14, 26, 0) 38%, rgba(38, 27, 46, 0.3) 100%)',
+            'radial-gradient(ellipse at 50% 48%, rgba(18, 26, 20, 0) 38%, rgba(30, 44, 34, 0.32) 100%)',
         }}
       />
     </div>
