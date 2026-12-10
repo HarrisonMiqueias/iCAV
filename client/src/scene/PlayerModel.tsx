@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import type { MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Edges } from '@react-three/drei'
+import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 
 interface PlayerModelProps {
@@ -12,20 +12,57 @@ interface PlayerModelProps {
    * Usada para animar braços/pernas sem re-renderizar o React.
    */
   speedRef: MutableRefObject<number>
+  /**
+   * Semente estável para sortear a roupa (usamos o id do jogador). Assim
+   * todos os clientes mostram o mesmo visual para a mesma pessoa.
+   */
+  seed?: string
+}
+
+/** Estilos de camisa disponíveis. */
+const SHIRT_STYLES = ['social', 'tee', 'hoodie'] as const
+type ShirtStyle = (typeof SHIRT_STYLES)[number]
+
+/** Cores neutras que variam entre os jogadores. */
+const PANTS_COLORS = ['#46506b', '#3d3b3a', '#8a7757', '#5b4536'] as const
+const SHOE_COLORS = ['#37312d', '#e8e4da', '#6b4a33'] as const
+const TIE_COLORS = ['#7f1d2b', '#1f3a5f', '#2f5d46', '#3c2f2a'] as const
+
+/** Peças fixas do visual (compartilhadas por todas as variações). */
+const OUTFIT = {
+  sole: '#d8cdbb',
+  collar: '#f3ead8',
+  belt: '#4a3a2b',
+  buckle: '#c9a24a',
+}
+
+/**
+ * Hash FNV-1a simples: transforma o id do jogador em um número estável.
+ * É determinístico, então o mesmo jogador recebe sempre a mesma roupa.
+ */
+function hashString(value: string) {
+  let hash = 2166136261
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
 }
 
 /**
  * ============================================================================
- *  Avatar "blocky" (cabeça, tronco, braços e pernas)
+ *  Avatar arredondado com variações de roupa
  * ============================================================================
- *  Construído apenas com cubos para manter o estilo low-poly/isométrico.
+ *  Usa `RoundedBox` para suavizar os cantos e olhos esféricos, mantendo o
+ *  estilo low-poly/isométrico. Cada jogador recebe um conjunto determinístico
+ *  de camisa, calça, sapato e (quando faz sentido) gravata.
  *  O modelo olha para +Z quando rotation.y = 0.
  *
  *  A animação de caminhada lê `speedRef` dentro do useFrame: nenhum estado
  *  React é alterado a 60 FPS.
  * ============================================================================
  */
-export function PlayerModel({ color, speedRef }: PlayerModelProps) {
+export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
   // Referências das partes animadas
   const bodyRef = useRef<THREE.Group>(null!)
   const leftArmRef = useRef<THREE.Group>(null!)
@@ -42,15 +79,26 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
     const base = new THREE.Color(color)
     const light = base.clone().offsetHSL(0, -0.04, 0.12)
     const dark = base.clone().offsetHSL(0, 0.03, -0.1)
-    // Contorno quente (marrom derivado da própria cor) em vez de quase preto.
-    const outline = base.clone().offsetHSL(0, 0.08, -0.3)
     return {
       base: `#${base.getHexString()}`,
       light: `#${light.getHexString()}`,
       dark: `#${dark.getHexString()}`,
-      outline: `#${outline.getHexString()}`,
     }
   }, [color])
+
+  /**
+   * Sorteio da roupa. Cada peça usa um trecho diferente do hash para as
+   * combinações não ficarem "amarradas" (ex.: sempre a mesma calça).
+   */
+  const outfit = useMemo(() => {
+    const hash = hashString(seed || color)
+    return {
+      shirt: SHIRT_STYLES[hash % SHIRT_STYLES.length],
+      pants: PANTS_COLORS[(hash >>> 3) % PANTS_COLORS.length],
+      shoe: SHOE_COLORS[(hash >>> 6) % SHOE_COLORS.length],
+      tie: TIE_COLORS[(hash >>> 9) % TIE_COLORS.length],
+    }
+  }, [seed, color])
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -83,104 +131,324 @@ export function PlayerModel({ color, speedRef }: PlayerModelProps) {
     }
   })
 
+  /** Monta um braço (manga comprida ou curta, conforme o estilo). */
+  const renderArm = (ref: MutableRefObject<THREE.Group>, side: number) => {
+    const shortSleeve = outfit.shirt === 'tee'
+
+    return (
+      <group ref={ref} position={[side * 0.375, 1, 0]}>
+        {shortSleeve ? (
+          <>
+            {/* Manga curta */}
+            <RoundedBox
+              args={[0.165, 0.17, 0.21]}
+              radius={0.07}
+              smoothness={4}
+              position={[0, -0.085, 0]}
+              castShadow
+            >
+              <meshStandardMaterial color={palette.base} roughness={0.68} />
+            </RoundedBox>
+
+            {/* Antebraço (pele/parte de baixo) */}
+            <RoundedBox
+              args={[0.13, 0.22, 0.17]}
+              radius={0.06}
+              smoothness={4}
+              position={[0, -0.27, 0]}
+              castShadow
+            >
+              <meshStandardMaterial color={palette.dark} roughness={0.75} />
+            </RoundedBox>
+          </>
+        ) : (
+          <>
+            {/* Manga comprida */}
+            <RoundedBox
+              args={[0.15, 0.34, 0.2]}
+              radius={0.07}
+              smoothness={4}
+              position={[0, -0.17, 0]}
+              castShadow
+            >
+              <meshStandardMaterial color={palette.base} roughness={0.68} />
+            </RoundedBox>
+
+            {/* Punho: claro na camisa social, escuro no moletom */}
+            <RoundedBox
+              args={[0.16, 0.05, 0.21]}
+              radius={0.02}
+              smoothness={3}
+              position={[0, -0.345, 0]}
+            >
+              <meshStandardMaterial
+                color={outfit.shirt === 'social' ? OUTFIT.collar : palette.dark}
+                roughness={0.6}
+              />
+            </RoundedBox>
+          </>
+        )}
+
+        {/* Mão (esfera, acompanha o pivô do braço) */}
+        <mesh position={[0, -0.385, 0]} scale={[0.92, 0.86, 0.92]} castShadow>
+          <sphereGeometry args={[0.082, 16, 16]} />
+          <meshStandardMaterial color={palette.dark} roughness={0.75} />
+        </mesh>
+      </group>
+    )
+  }
+
   return (
     <group ref={bodyRef} name="avatar">
       {/* ---------------------------------------------------------------- */}
       {/* Pernas (pivôs nos quadris)                                        */}
       {/* ---------------------------------------------------------------- */}
       <group ref={leftLegRef} position={[-0.15, 0.5, 0]}>
-        <mesh position={[0, -0.25, 0]} castShadow>
-          <boxGeometry args={[0.19, 0.5, 0.24]} />
-          <meshStandardMaterial color={palette.dark} roughness={0.75} />
-          <Edges color={palette.outline} threshold={15} />
-        </mesh>
+        <RoundedBox
+          args={[0.19, 0.5, 0.24]}
+          radius={0.085}
+          smoothness={4}
+          position={[0, -0.25, 0]}
+          castShadow
+        >
+          <meshStandardMaterial color={outfit.pants} roughness={0.78} />
+        </RoundedBox>
+
+        {/* Sapato (acompanha o pivô da perna) */}
+        <RoundedBox
+          args={[0.21, 0.1, 0.3]}
+          radius={0.045}
+          smoothness={3}
+          position={[0, -0.452, 0.025]}
+          castShadow
+        >
+          <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
+        </RoundedBox>
+        <RoundedBox
+          args={[0.22, 0.035, 0.31]}
+          radius={0.017}
+          smoothness={3}
+          position={[0, -0.487, 0.025]}
+        >
+          <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
+        </RoundedBox>
       </group>
 
       <group ref={rightLegRef} position={[0.15, 0.5, 0]}>
-        <mesh position={[0, -0.25, 0]} castShadow>
-          <boxGeometry args={[0.19, 0.5, 0.24]} />
-          <meshStandardMaterial color={palette.dark} roughness={0.75} />
-          <Edges color={palette.outline} threshold={15} />
-        </mesh>
+        <RoundedBox
+          args={[0.19, 0.5, 0.24]}
+          radius={0.085}
+          smoothness={4}
+          position={[0, -0.25, 0]}
+          castShadow
+        >
+          <meshStandardMaterial color={outfit.pants} roughness={0.78} />
+        </RoundedBox>
+
+        {/* Sapato (acompanha o pivô da perna) */}
+        <RoundedBox
+          args={[0.21, 0.1, 0.3]}
+          radius={0.045}
+          smoothness={3}
+          position={[0, -0.452, 0.025]}
+          castShadow
+        >
+          <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
+        </RoundedBox>
+        <RoundedBox
+          args={[0.22, 0.035, 0.31]}
+          radius={0.017}
+          smoothness={3}
+          position={[0, -0.487, 0.025]}
+        >
+          <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
+        </RoundedBox>
       </group>
 
       {/* ---------------------------------------------------------------- */}
-      {/* Tronco                                                            */}
+      {/* Tronco (camisa na cor do jogador)                                 */}
       {/* ---------------------------------------------------------------- */}
-      <mesh position={[0, 0.775, 0]} castShadow>
-        <boxGeometry args={[0.56, 0.55, 0.34]} />
-        <meshStandardMaterial color={palette.base} roughness={0.55} metalness={0.05} />
-        <Edges color={palette.outline} threshold={20} />
-      </mesh>
-
-      {/* Faixa/badge no peito */}
-      <mesh position={[0, 0.9, 0.176]}>
-        <boxGeometry args={[0.26, 0.09, 0.02]} />
+      <RoundedBox
+        args={[0.56, 0.55, 0.34]}
+        radius={0.13}
+        smoothness={4}
+        position={[0, 0.775, 0]}
+        castShadow
+      >
         <meshStandardMaterial
-          color={palette.light}
-          emissive={palette.light}
-          emissiveIntensity={0.12}
-          roughness={0.45}
+          color={palette.base}
+          roughness={0.55}
+          metalness={0.05}
         />
-      </mesh>
+      </RoundedBox>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Detalhes da camisa (variam por estilo)                            */}
+      {/* ---------------------------------------------------------------- */}
+      {outfit.shirt === 'social' && (
+        <>
+          {/* Gola social */}
+          <RoundedBox
+            args={[0.33, 0.06, 0.3]}
+            radius={0.03}
+            smoothness={3}
+            position={[0, 1.025, 0]}
+          >
+            <meshStandardMaterial color={OUTFIT.collar} roughness={0.7} />
+          </RoundedBox>
+
+          {/* Gravata: nó + corpo */}
+          <RoundedBox
+            args={[0.085, 0.07, 0.035]}
+            radius={0.015}
+            smoothness={3}
+            position={[0, 0.955, 0.172]}
+          >
+            <meshStandardMaterial color={outfit.tie} roughness={0.5} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.095, 0.22, 0.03]}
+            radius={0.02}
+            smoothness={3}
+            position={[0, 0.835, 0.17]}
+          >
+            <meshStandardMaterial color={outfit.tie} roughness={0.5} />
+          </RoundedBox>
+
+          {/* Cinto com fivela */}
+          <RoundedBox
+            args={[0.58, 0.07, 0.36]}
+            radius={0.03}
+            smoothness={3}
+            position={[0, 0.515, 0]}
+          >
+            <meshStandardMaterial color={OUTFIT.belt} roughness={0.6} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.09, 0.055, 0.03]}
+            radius={0.01}
+            smoothness={2}
+            position={[0, 0.515, 0.183]}
+          >
+            <meshStandardMaterial
+              color={OUTFIT.buckle}
+              roughness={0.35}
+              metalness={0.5}
+            />
+          </RoundedBox>
+        </>
+      )}
+
+      {outfit.shirt === 'tee' && (
+        <>
+          {/* Decote redondo */}
+          <mesh position={[0, 1.045, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.12, 0.016, 8, 24]} />
+            <meshStandardMaterial color={palette.dark} roughness={0.8} />
+          </mesh>
+
+          {/* Crachá no peito */}
+          <RoundedBox
+            args={[0.24, 0.08, 0.03]}
+            radius={0.02}
+            smoothness={3}
+            position={[0, 0.9, 0.165]}
+          >
+            <meshStandardMaterial
+              color={palette.light}
+              emissive={palette.light}
+              emissiveIntensity={0.12}
+              roughness={0.45}
+            />
+          </RoundedBox>
+        </>
+      )}
+
+      {outfit.shirt === 'hoodie' && (
+        <>
+          {/* Capuz abaixado (volume atrás do pescoço) */}
+          <RoundedBox
+            args={[0.42, 0.22, 0.2]}
+            radius={0.09}
+            smoothness={4}
+            position={[0, 1.08, -0.12]}
+            castShadow
+          >
+            <meshStandardMaterial color={palette.base} roughness={0.7} />
+          </RoundedBox>
+
+          {/* Cordões do capuz */}
+          {[-0.055, 0.055].map((x) => (
+            <mesh key={x} position={[x, 0.925, 0.18]}>
+              <cylinderGeometry args={[0.008, 0.008, 0.13, 6]} />
+              <meshStandardMaterial color={OUTFIT.collar} roughness={0.7} />
+            </mesh>
+          ))}
+
+          {/* Bolso canguru */}
+          <RoundedBox
+            args={[0.32, 0.14, 0.04]}
+            radius={0.02}
+            smoothness={3}
+            position={[0, 0.69, 0.168]}
+          >
+            <meshStandardMaterial color={palette.dark} roughness={0.7} />
+          </RoundedBox>
+        </>
+      )}
 
       {/* Pescoço (separa visualmente cabeça e tronco) */}
-      <mesh position={[0, 1.06, 0]}>
-        <boxGeometry args={[0.18, 0.08, 0.18]} />
+      <RoundedBox
+        args={[0.18, 0.08, 0.18]}
+        radius={0.035}
+        smoothness={3}
+        position={[0, 1.06, 0]}
+      >
         <meshStandardMaterial color={palette.dark} roughness={0.8} />
-      </mesh>
+      </RoundedBox>
 
       {/* ---------------------------------------------------------------- */}
       {/* Braços (pivôs nos ombros)                                         */}
       {/* ---------------------------------------------------------------- */}
-      <group ref={leftArmRef} position={[-0.375, 1, 0]}>
-        <mesh position={[0, -0.22, 0]} castShadow>
-          <boxGeometry args={[0.15, 0.44, 0.2]} />
-          <meshStandardMaterial color={palette.dark} roughness={0.7} />
-          <Edges color={palette.outline} threshold={15} />
-        </mesh>
-      </group>
-
-      <group ref={rightArmRef} position={[0.375, 1, 0]}>
-        <mesh position={[0, -0.22, 0]} castShadow>
-          <boxGeometry args={[0.15, 0.44, 0.2]} />
-          <meshStandardMaterial color={palette.dark} roughness={0.7} />
-          <Edges color={palette.outline} threshold={15} />
-        </mesh>
-      </group>
+      {renderArm(leftArmRef, -1)}
+      {renderArm(rightArmRef, 1)}
 
       {/* ---------------------------------------------------------------- */}
       {/* Cabeça + rosto                                                    */}
       {/* ---------------------------------------------------------------- */}
-      <mesh position={[0, 1.3, 0]} castShadow>
-        <boxGeometry args={[0.42, 0.42, 0.42]} />
+      <RoundedBox
+        args={[0.42, 0.42, 0.42]}
+        radius={0.13}
+        smoothness={4}
+        position={[0, 1.3, 0]}
+        castShadow
+      >
         <meshStandardMaterial color={palette.light} roughness={0.5} />
-        <Edges color={palette.outline} threshold={20} />
-      </mesh>
+      </RoundedBox>
 
-      {/* Olhos escuros e quentes */}
-      <mesh position={[-0.085, 1.34, 0.211]}>
-        <boxGeometry args={[0.065, 0.07, 0.02]} />
+      {/* Olhos escuros e quentes (esferas para acompanhar a cabeça redonda) */}
+      <mesh position={[-0.085, 1.34, 0.19]}>
+        <sphereGeometry args={[0.037, 16, 16]} />
         <meshStandardMaterial color="#3b2f2a" roughness={0.35} />
       </mesh>
       {/* Brilho nos olhos para dar vida ao avatar */}
-      <mesh position={[-0.095, 1.355, 0.222]}>
-        <boxGeometry args={[0.02, 0.022, 0.01]} />
+      <mesh position={[-0.097, 1.353, 0.218]}>
+        <sphereGeometry args={[0.012, 10, 10]} />
         <meshBasicMaterial color="#fffaf2" />
       </mesh>
-      <mesh position={[0.085, 1.34, 0.211]}>
-        <boxGeometry args={[0.065, 0.07, 0.02]} />
+      <mesh position={[0.085, 1.34, 0.19]}>
+        <sphereGeometry args={[0.037, 16, 16]} />
         <meshStandardMaterial color="#3b2f2a" roughness={0.35} />
       </mesh>
       {/* Brilho nos olhos para dar vida ao avatar */}
-      <mesh position={[0.095, 1.355, 0.222]}>
-        <boxGeometry args={[0.02, 0.022, 0.01]} />
+      <mesh position={[0.097, 1.353, 0.218]}>
+        <sphereGeometry args={[0.012, 10, 10]} />
         <meshBasicMaterial color="#fffaf2" />
       </mesh>
 
       {/* "Nariz", para deixar claro para onde o avatar olha */}
-      <mesh position={[0, 1.24, 0.225]}>
-        <boxGeometry args={[0.1, 0.055, 0.05]} />
+      <mesh position={[0, 1.24, 0.2]} scale={[1, 0.72, 0.9]}>
+        <sphereGeometry args={[0.05, 14, 14]} />
         <meshStandardMaterial color={palette.dark} roughness={0.8} />
       </mesh>
     </group>

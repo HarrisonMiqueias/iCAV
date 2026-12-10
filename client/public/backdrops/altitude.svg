@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d4a72"/>
+      <stop offset="0.3" stop-color="#3a78a8"/>
+      <stop offset="0.52" stop-color="#6da6c9"/>
+      <stop offset="0.68" stop-color="#a7cfe2"/>
+      <stop offset="0.82" stop-color="#d9ecf3"/>
+      <stop offset="1" stop-color="#eef8fa"/>
+    </linearGradient>
+
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff6da" stop-opacity="0.95"/>
+      <stop offset="0.3" stop-color="#ffe8b0" stop-opacity="0.5"/>
+      <stop offset="0.7" stop-color="#ffd79a" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffd79a" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eaf7fb" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#d9eaf3" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#a9c8da" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9c8da" stop-opacity="0"/>
+      <stop offset="0.65" stop-color="#93b7cc" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7fa6bf" stop-opacity="0.62"/>
+    </linearGradient>
+
+    <filter id="b30" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="30"/></filter>
+    <filter id="b22" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="b16" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="b10" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.035"/></feComponentTransfer>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <ellipse cx="1200" cy="180" rx="540" ry="340" fill="url(#sun)"/>
+
+  <!-- Cirrus bem ao fundo -->
+  <g filter="url(#b22)" fill="#ffffff" opacity="0.26">
+    <ellipse cx="300" cy="150" rx="300" ry="22"/>
+    <ellipse cx="710" cy="235" rx="250" ry="18"/>
+    <ellipse cx="1410" cy="295" rx="310" ry="24"/>
+  </g>
+
+  <!-- Faixa luminosa de nuvens no horizonte -->
+  <g filter="url(#b16)" fill="#ffffff" opacity="0.66">
+    <ellipse cx="140" cy="600" rx="245" ry="42"/>
+    <ellipse cx="470" cy="585" rx="275" ry="38"/>
+    <ellipse cx="830" cy="605" rx="265" ry="42"/>
+    <ellipse cx="1180" cy="590" rx="285" ry="40"/>
+    <ellipse cx="1485" cy="602" rx="225" ry="37"/>
+  </g>
+
+  <!-- Sombras azuladas por baixo das nuvens (dão volume) -->
+  <g filter="url(#b30)" fill="#6f98b4" opacity="0.3">
+    <ellipse cx="190" cy="792" rx="285" ry="92"/>
+    <ellipse cx="600" cy="812" rx="305" ry="102"/>
+    <ellipse cx="1000" cy="800" rx="285" ry="96"/>
+    <ellipse cx="1370" cy="816" rx="295" ry="98"/>
+  </g>
+
+  <!-- Massas brancas principais -->
+  <g filter="url(#b22)" fill="#f7fcff" opacity="0.86">
+    <ellipse cx="120" cy="706" rx="250" ry="84"/>
+    <ellipse cx="435" cy="726" rx="290" ry="94"/>
+    <ellipse cx="770" cy="694" rx="250" ry="84"/>
+    <ellipse cx="1095" cy="718" rx="280" ry="92"/>
+    <ellipse cx="1420" cy="694" rx="240" ry="82"/>
+  </g>
+
+  <!-- Tufos menores e mais nítidos, acima das massas -->
+  <g filter="url(#b10)" fill="#ffffff" opacity="0.88">
+    <ellipse cx="245" cy="658" rx="95" ry="32"/>
+    <ellipse cx="610" cy="648" rx="115" ry="37"/>
+    <ellipse cx="960" cy="654" rx="105" ry="35"/>
+    <ellipse cx="1265" cy="640" rx="115" ry="37"/>
+    <ellipse cx="1505" cy="666" rx="88" ry="30"/>
+  </g>
+
+  <!-- Nuvens da frente, mais baixas e volumosas -->
+  <g filter="url(#b22)" fill="#f2fafd" opacity="0.78">
+    <ellipse cx="55" cy="846" rx="315" ry="118"/>
+    <ellipse cx="425" cy="876" rx="355" ry="128"/>
+    <ellipse cx="845" cy="852" rx="335" ry="120"/>
+    <ellipse cx="1235" cy="884" rx="355" ry="128"/>
+    <ellipse cx="1560" cy="848" rx="270" ry="106"/>
+  </g>
+
+  <!-- Bases azuladas, para o piso ganhar contraste na parte de baixo -->
+  <g filter="url(#b22)" fill="#7fa6bf" opacity="0.26">
+    <ellipse cx="300" cy="900" rx="340" ry="80"/>
+    <ellipse cx="780" cy="910" rx="360" ry="88"/>
+    <ellipse cx="1260" cy="902" rx="340" ry="82"/>
+  </g>
+
+  <!-- Névoa e base do quadro -->
+  <rect y="590" width="1600" height="310" fill="url(#haze)"/>
+  <rect y="720" width="1600" height="180" fill="url(#base)"/>
+  <rect width="1600" height="900" fill="#000" filter="url(#grain)" opacity="0.55"/>
+</svg>

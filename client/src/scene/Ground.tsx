@@ -105,11 +105,8 @@ function ZoneLabel({ zone }: { zone: Zone }) {
 export function Ground() {
   return (
     <group>
-      {/* Chão infinito (evita "vazio" quando a câmera é girada) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.62, 0]} receiveShadow>
-        <planeGeometry args={[140, 140]} />
-        <meshStandardMaterial color="#a8c489" roughness={1} metalness={0} />
-      </mesh>
+      {/* Sem chão infinito: o escritório flutua sobre o céu em alta altitude.
+          O canvas é transparente, então o fundo de nuvens aparece ao redor. */}
 
       {/* Base do escritório (dá espessura ao piso) */}
       <mesh position={[0, -0.42, 0]} receiveShadow>

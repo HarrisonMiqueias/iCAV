@@ -212,7 +212,7 @@ export function LocalPlayer({ id }: { id: string }) {
         rotation={[0, localState.rotation, 0]}
         scale={PLAYER_SCALE}
       >
-        <PlayerModel color={player.color} speedRef={speedRef} />
+        <PlayerModel color={player.color} speedRef={speedRef} seed={id} />
         <NameTag
           name={player.name}
           color={player.color}
