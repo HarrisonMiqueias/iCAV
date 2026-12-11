@@ -154,8 +154,9 @@ function RemoteAudioStream({
 /**
  * Misturador de áudio remoto.
  *
- * Conectamos com todos os jogadores (para o vídeo aparecer sempre), mas só
- * liberamos o som de quem está "conectado" por proximidade/zona.
+ * Conectamos com todos os jogadores (para o vídeo já estar pronto quando
+ * alguém se aproximar), mas só liberamos o som de quem está "conectado" por
+ * proximidade/zona.
  */
 export function RemoteAudioMixer() {
   const remoteStreams = useMediaStore((state) => state.remoteStreams)

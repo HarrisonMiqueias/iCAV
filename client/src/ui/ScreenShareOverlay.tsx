@@ -8,8 +8,8 @@ import { CloseIcon, CollapseIcon, ExpandIcon, ScreenIcon } from './Icons'
  *  Tela compartilhada (visão ampliada)
  * ============================================================================
  *  Quando um jogador que está na área de proximidade/zona compartilha a tela,
- *  abrimos um painel grande (estilo "tela cheia") em vez de mostrar só a
- *  miniatura sobre o avatar.
+ *  abrimos um painel grande (estilo "tela cheia") em vez de mostrar só o
+ *  cartão pequeno no dock de câmeras.
  *
  *  Regras:
  *   - só aparece para quem recebeu a tela (mesma lista `connections` usada

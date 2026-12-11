@@ -7,10 +7,11 @@ import { CamOffIcon } from './Icons'
  * ============================================================================
  *  Prévia da própria câmera / tela
  * ============================================================================
- *  Fica no canto inferior esquerdo, acima da barra de controles. O vídeo da
- *  câmera é espelhado (como um espelho) e sempre mudo — o microfone local não
- *  deve voltar pelos alto-falantes. Quando o jogador compartilha a tela, a
- *  prévia passa a mostrar a tela (sem espelhar).
+ *  O posicionamento fica a cargo do `CameraDock` (canto inferior esquerdo,
+ *  acima da barra de controles). O vídeo da câmera é espelhado (como um
+ *  espelho) e sempre mudo — o microfone local não deve voltar pelos
+ *  alto-falantes. Quando o jogador compartilha a tela, a prévia passa a
+ *  mostrar a tela (sem espelhar).
  * ============================================================================
  */
 export function SelfPreview() {
@@ -50,7 +51,7 @@ export function SelfPreview() {
   return (
     <div
       data-self-preview
-      className={`pointer-events-none fixed bottom-24 left-4 z-20 hidden overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur sm:block ${
+      className={`overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur ${
         showingScreen ? 'w-64' : 'w-44'
       }`}
     >

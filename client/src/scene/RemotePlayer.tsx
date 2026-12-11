@@ -6,7 +6,6 @@ import { useGameStore } from '../store'
 import { ConnectedRing } from './ConnectedRing'
 import { NameTag } from './NameTag'
 import { PlayerModel } from './PlayerModel'
-import { RemoteVideoBubble } from './RemoteVideoBubble'
 
 /**
  * ============================================================================
@@ -85,13 +84,6 @@ export function RemotePlayer({ id }: { id: string }) {
         color={player.color}
         micOn={player.micOn}
         camOn={player.camOn}
-      />
-      <RemoteVideoBubble
-        id={player.id}
-        color={player.color}
-        camOn={player.camOn}
-        screenOn={player.screenOn ?? false}
-        isConnected={isConnected}
       />
       {isConnected && <ConnectedRing color={COLORS.connected} />}
     </group>

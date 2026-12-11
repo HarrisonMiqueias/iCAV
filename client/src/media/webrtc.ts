@@ -1196,8 +1196,9 @@ function handleSignal(payload: {
  *  - fecha conexão com quem saiu.
  *
  * Conectamos com TODOS os jogadores (não só os próximos) para que a câmera
- * apareça sempre. O áudio remoto é que fica mudo fora da zona de proximidade
- * (ver `RemoteAudio`).
+ * já esteja pronta quando alguém se aproximar. O áudio remoto é que fica mudo
+ * fora da zona de proximidade (ver `RemoteAudio`); a miniatura de vídeo só
+ * aparece para quem está por perto (ver `CameraDock`).
  */
 export function syncPeers() {
   const { players, selfId, status } = useGameStore.getState()

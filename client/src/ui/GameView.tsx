@@ -4,12 +4,12 @@ import { useWebRTC } from '../media/useWebRTC'
 import { AltitudeBackdrop } from '../scene/AltitudeBackdrop'
 import { GameCanvas } from '../scene/GameCanvas'
 import { BottomBar } from './BottomBar'
+import { CameraDock } from './CameraDock'
 import { ChatPanel } from './ChatPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
 import { MediaNotice } from './MediaNotice'
 import { RoomHud } from './RoomHud'
 import { ScreenShareOverlay } from './ScreenShareOverlay'
-import { SelfPreview } from './SelfPreview'
 
 /**
  * Tela principal do jogo: canvas 3D + camadas de interface.
@@ -27,7 +27,7 @@ export function GameView() {
       <GameCanvas />
       <RoomHud />
       <ConnectionsPanel />
-      <SelfPreview />
+      <CameraDock />
       <BottomBar />
       <ChatPanel />
       <MediaNotice />

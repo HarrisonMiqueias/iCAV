@@ -7,8 +7,8 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada.
 - Movimento por **WASD/setas** e **clique no chão** (com deslize em paredes e rotação suave).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
-- **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. O vídeo aparece em uma bolha sobre o avatar remoto; o áudio é liberado por **proximidade/zona**.
-- **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Para os demais, o avatar continua mostrando a câmera. Quem recebe vê a tela em um painel grande (com botão de tela cheia).
+- **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
+- **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.
 - **Proximidade**: anel brilhante nos avatares e painel "Conectado com…" quando dois jogadores estão perto **ou** na mesma zona privada.
 - Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera**, **compartilhar tela**, **volume geral/redução de ruído** e **chat lateral**. O painel "Conectado com…" tem **volume individual por jogador**.
 
@@ -115,7 +115,6 @@ EchoCAV/
         │   ├── RemotePlayer.tsx
         │   ├── PlayerModel.tsx
         │   ├── NameTag.tsx
-        │   ├── RemoteVideoBubble.tsx # vídeo ao vivo sobre o avatar remoto
         │   └── ConnectedRing.tsx
         └── ui/
             ├── JoinScreen.tsx
@@ -124,6 +123,7 @@ EchoCAV/
             ├── ConnectionsPanel.tsx
             ├── BottomBar.tsx
             ├── ChatPanel.tsx
+            ├── CameraDock.tsx  # prévia própria + câmeras de quem está perto
             ├── SelfPreview.tsx  # prévia espelhada da própria câmera
             ├── ScreenShareOverlay.tsx # painel grande da tela compartilhada
             ├── MediaNotice.tsx  # avisos de permissão/autoplay
@@ -160,7 +160,10 @@ EchoCAV/
 2. O servidor só faz a **sinalização** (`rtc:signal`): troca SDP e candidatos ICE.
 3. Para cada outro jogador, é aberta uma `RTCPeerConnection` P2P. O lado com o
    menor `socket.id` cria a oferta (evita glare).
-4. **Vídeo**: aparece em uma bolha sobre o avatar de quem está com a câmera ligada.
+4. **Vídeo**: as câmeras dos outros jogadores aparecem em cartões no canto
+   inferior esquerdo, imediatamente acima da sua prévia. Um cartão só aparece
+   quando o jogador está com a câmera ligada **e** dentro do raio de
+   proximidade **ou** da mesma zona privada; ao se afastar, ele some.
 5. **Áudio**: cada jogador tem um `<audio>` remoto; ele só é desmutado quando
    vocês estão dentro do raio de proximidade **ou** na mesma zona privada.
    Fora disso o som continua tocando em silêncio (mute), então aproximar é
@@ -188,9 +191,10 @@ EchoCAV/
     o nível fica abaixo de −40 dBFS). As mesmas restrições valem para a
     captura de fallback (áudio sem câmera).
 11. No painel **"Conectado com…"**, cada jogador tem um **slider de volume
-    individual**. O volume final é o volume geral multiplicado pelo
-    individual; em 0%, aquela pessoa fica muda para você sem alterar os
-    demais. O ajuste é salvo no `localStorage` **pelo nome** (sem diferenciar
+    individual** e um **botão de mutar**. O volume final é o volume geral
+    multiplicado pelo individual; em 0% (ou mutado), aquela pessoa fica muda
+    para você sem alterar os demais — desmutar volta ao volume anterior. O
+    ajuste é salvo no `localStorage` **pelo nome** (sem diferenciar
     maiúsculas ou espaços extras), então continua valendo depois de recarregar
     e em novas conexões. Jogadores com o mesmo nome compartilham o ajuste.
 
@@ -202,8 +206,8 @@ EchoCAV/
 - **Posição e tamanho das zonas/paredes**: `client/src/game/world.ts` (a mesma
   lista alimenta colisão e renderização).
 - **Cores da grade e do piso**: `COLORS` em `client/src/game/world.ts`.
-- **Tamanho da bolha de vídeo**: classe `w-[132px]` em
-  `client/src/scene/RemoteVideoBubble.tsx`.
+- **Tamanho dos cartões de câmera**: classes `w-28 sm:w-36` em
+  `client/src/ui/CameraDock.tsx`.
 - **Painel da tela compartilhada**: `client/src/ui/ScreenShareOverlay.tsx`.
 - **Captura de câmera/tela**: `client/src/media/webrtc.ts`.
 - **Noise gate (limiar/tempo de espera)**: constantes `NOISE_GATE_OPEN_DB` e
@@ -288,8 +292,8 @@ sala. Por isso o Socket.io fica no Render.
 - [ ] `https://SEU-SERVICO.onrender.com/health` responde em **HTTPS**.
 - [ ] `VITE_SERVER_URL` começa com `https://` (com `http://` o navegador
       bloqueia por mixed content).
-- [ ] Duas abas no domínio da Vercel: os avatares aparecem, o vídeo do outro
-      carrega e o áudio libera ao chegar perto.
+- [ ] Duas abas no domínio da Vercel: os avatares aparecem, as câmeras surgem
+      ao chegar perto e o áudio libera na mesma hora.
 - [ ] O navegador pede permissão de mic/câmera (a Vercel já entrega HTTPS).
 - [ ] Se o vídeo/áudio não conectar entre redes diferentes, configure um
       **TURN** (`VITE_TURN_*`) — STUN sozinho não atravessa NAT simétrico.

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import {
   resolvePlayerVolume,
   useMediaStore,
@@ -9,30 +10,52 @@ import { SignalIcon, VolumeIcon, VolumeOffIcon } from './Icons'
  * ============================================================================
  *  Painel "Conectado com"
  * ============================================================================
- *  Flutua no topo central sempre que o jogador local está:
+ *  Flutua no canto superior direito sempre que o jogador local está:
  *   - dentro do raio de proximidade de alguém; ou
  *   - na mesma zona privada de alguém (mesmo que longe).
  *
  *  É o feedback visual principal da regra "voz por zonas": o áudio remoto
  *  só é liberado para quem aparece nesta lista.
  *
- *  Cada linha também tem o volume individual daquele jogador. O volume
- *  efetivo é o volume geral (painel "Áudio") multiplicado por este valor.
- *  O ajuste é salvo pelo nome, então continua valendo nas próximas sessões.
+ *  Cada linha também tem o volume individual daquele jogador e um botão de
+ *  mutar. O volume efetivo é o volume geral (painel "Áudio") multiplicado por
+ *  este valor. O ajuste é salvo pelo nome, então continua valendo nas
+ *  próximas sessões.
  * ============================================================================
  */
 export function ConnectionsPanel() {
   const connections = useGameStore((state) => state.connections)
+  const chatOpen = useGameStore((state) => state.chatOpen)
   const playerVolumes = useMediaStore((state) => state.playerVolumes)
   const playerVolumesByName = useMediaStore(
     (state) => state.playerVolumesByName
   )
   const setPlayerVolume = useMediaStore((state) => state.setPlayerVolume)
 
+  // Último volume > 0 de cada jogador: permite desmutar voltando ao valor
+  // anterior em vez de sempre saltar para 100%.
+  const lastVolumeRef = useRef<Record<string, number>>({})
+
   if (connections.length === 0) return null
 
+  /** Muta (volume 0) ou restaura o volume anterior daquele jogador. */
+  const toggleMute = (id: string, name: string, percent: number) => {
+    if (percent > 0) {
+      lastVolumeRef.current[id] = percent / 100
+      setPlayerVolume(id, name, 0)
+      return
+    }
+
+    setPlayerVolume(id, name, lastVolumeRef.current[id] ?? 1)
+  }
+
   return (
-    <div className="pointer-events-none fixed left-1/2 top-4 z-20 w-[min(300px,calc(100vw-8rem))] -translate-x-1/2 animate-fade-in">
+    <div
+      className={`pointer-events-none fixed top-4 z-20 w-[min(300px,calc(100vw-8rem))] animate-fade-in ${
+        // Com o chat aberto, sai da frente dele em telas largas.
+        chatOpen ? 'right-4 lg:right-[calc(340px+2rem)]' : 'right-4'
+      }`}
+    >
       <div className="glass pointer-events-auto px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-700">
@@ -79,24 +102,51 @@ export function ConnectionsPanel() {
                 </div>
 
                 <div className="mt-1 flex items-center gap-2">
-                  {muted ? (
-                    <VolumeOffIcon className="h-3 w-3 shrink-0 text-rose-400" />
-                  ) : (
-                    <VolumeIcon className="h-3 w-3 shrink-0 text-emerald-600" />
-                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      toggleMute(connection.id, connection.name, percent)
+                    }
+                    aria-label={
+                      muted
+                        ? `Ativar som de ${connection.name}`
+                        : `Silenciar ${connection.name}`
+                    }
+                    aria-pressed={muted}
+                    title={
+                      muted
+                        ? `Ativar som de ${connection.name}`
+                        : `Silenciar ${connection.name}`
+                    }
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition ${
+                      muted
+                        ? 'bg-rose-100 text-rose-600 hover:bg-rose-200'
+                        : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                    }`}
+                  >
+                    {muted ? (
+                      <VolumeOffIcon className="h-3.5 w-3.5" />
+                    ) : (
+                      <VolumeIcon className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                   <input
                     type="range"
                     min={0}
                     max={100}
                     step={5}
                     value={percent}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const volume = Number(event.target.value) / 100
+                      if (volume > 0) {
+                        lastVolumeRef.current[connection.id] = volume
+                      }
                       setPlayerVolume(
                         connection.id,
                         connection.name,
-                        Number(event.target.value) / 100
+                        volume
                       )
-                    }
+                    }}
                     aria-label={`Volume de ${connection.name}`}
                     title={`Volume de ${connection.name}: ${percent}%`}
                     className="h-1 w-full min-w-0 cursor-pointer appearance-none rounded-full bg-emerald-200 accent-emerald-600"
