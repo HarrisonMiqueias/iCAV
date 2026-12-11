@@ -64,7 +64,7 @@ export function RoomHud() {
         <kbd className="rounded bg-stone-900/10 px-1 py-0.5 font-mono text-[9px] text-stone-700">
           setas
         </kbd>{' '}
-        para andar · clique no chão · arraste para girar
+        para andar · clique no chão · role para dar zoom
       </div>
 
       {!connected && (

@@ -4,6 +4,7 @@ import { OrbitControls } from '@react-three/drei'
 import { COLORS } from '../game/world'
 import { CameraRig } from './CameraRig'
 import { Decor } from './Decor'
+import { FollowCamera } from './FollowCamera'
 import { Ground } from './Ground'
 import { Players } from './Players'
 import { Walls } from './Walls'
@@ -12,8 +13,9 @@ import { Walls } from './Walls'
  * ============================================================================
  *  Canvas 3D
  * ============================================================================
- * - Câmera ortográfica posicionada em (18, 18, 18) → ângulo isométrico.
- *  - OrbitControls permite girar/zoom, mas não transladar (pan).
+ *  - Câmera ortográfica posicionada em (18, 18, 18) → ângulo isométrico fixo.
+ *  - OrbitControls permite só zoom (sem girar/pan): o piso fica parado.
+ *  - FollowCamera desliza a câmera junto com o jogador local.
  *  - O piso registra cliques para movimentação.
  * ============================================================================
  */
@@ -43,6 +45,7 @@ export function GameCanvas() {
       <fog attach="fog" args={[COLORS.background, 90, 180]} />
 
       <CameraRig />
+      <FollowCamera />
 
       {/* ------------------------------------------------------------------ */}
       {/* Iluminação                                                          */}
@@ -104,12 +107,10 @@ export function GameCanvas() {
         makeDefault
         target={[0, 0, 0]}
         enablePan={false}
+        enableRotate={false}
         enableDamping
         dampingFactor={0.08}
-        rotateSpeed={0.55}
         zoomSpeed={0.8}
-        minPolarAngle={0.72}
-        maxPolarAngle={1.15}
         minZoom={10}
         maxZoom={85}
       />

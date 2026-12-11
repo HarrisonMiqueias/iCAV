@@ -18,8 +18,8 @@ const UP = new THREE.Vector3(0, 1, 0)
  *  Jogador local
  * ============================================================================
  *  - Lê o teclado (WASD/setas) e o destino de clique.
- *  - Movimento relativo à câmera: W sempre "sobe" na tela, mesmo se o
- *    usuário girar a câmera com o mouse.
+ *  - Movimento relativo à câmera: W sempre "sobe" na tela, mesmo com o
+ *    ângulo isométrico fixo.
  *  - Aplica colisão com paredes deslizando pelos eixos.
  *  - Rotaciona suavemente para a direção do movimento.
  *  - Envia posição/rotação ao servidor ~15x por segundo.
