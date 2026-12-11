@@ -139,9 +139,18 @@ function AudioSettingsPanel({ onClose }: { onClose: () => void }) {
         className="flex w-full items-center justify-between gap-3 rounded-lg text-left"
       >
         <span className="min-w-0">
-          <span className="block text-xs font-medium">Remover ruído</span>
+          <span className="block text-xs font-medium">
+            Remover ruído
+            <span
+              className={`ml-1.5 text-[9px] font-semibold uppercase tracking-wide ${
+                noiseSuppression ? 'text-emerald-600' : 'text-stone-400'
+              }`}
+            >
+              {noiseSuppression ? 'ativo' : 'inativo'}
+            </span>
+          </span>
           <span className="block text-[10px] leading-snug text-stone-500">
-            Suprime ruído de fundo e eco do seu microfone
+            Corta ruído de fundo do seu microfone antes de enviar
           </span>
         </span>
         <span

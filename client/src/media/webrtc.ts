@@ -130,6 +130,118 @@ const videoSenders = new Map<string, RTCRtpSender>()
 let placeholderTrack: MediaStreamTrack | null = null
 let placeholderStream: MediaStream | null = null
 
+/**
+ * Processamento do microfone antes do envio (filtro + noise gate).
+ *
+ * A supressão de ruído do navegador (`noiseSuppression`) é fraca e alguns
+ * dispositivos/navegadores simplesmente a ignoram. Para garantir o efeito,
+ * montamos uma cadeia de Web Audio:
+ *
+ *   microfone → high-pass (remove rumble) → noise gate → destination
+ *
+ * A faixa resultante (`track`) substitui a faixa crua nas conexões WebRTC.
+ * O gate é um AudioWorklet: roda na thread de áudio e não sofre com o
+ * throttling de timers quando a aba está em segundo plano.
+ */
+interface MicrophoneProcessing {
+  context: AudioContext
+  source: MediaStreamAudioSourceNode
+  highpass: BiquadFilterNode
+  gate: AudioWorkletNode
+  destination: MediaStreamAudioDestinationNode
+  sink: GainNode
+  track: MediaStreamTrack
+  rawTrack: MediaStreamTrack
+}
+
+let microphoneProcessing: MicrophoneProcessing | null = null
+let noiseGateModuleUrl: string | null = null
+
+/** Contextos que já carregaram o módulo do worklet (evita registro duplo). */
+const workletLoadedContexts = new WeakSet<AudioContext>()
+
+/** Evita montar duas cadeias de processamento ao mesmo tempo. */
+let isSettingUpMicrophoneProcessing = false
+
+/**
+ * AudioContext compartilhado. Criado dentro do gesto de entrada (submit do
+ * formulário) para o navegador liberar a reprodução; assim o processamento
+ * consegue iniciar mesmo depois do prompt de permissão do microfone.
+ */
+let sharedAudioContext: AudioContext | null = null
+let resumeAudioContext: (() => void) | null = null
+
+/** Senders de áudio por peer: permite trocar a faixa do gate pela crua. */
+const audioSenders = new Map<string, RTCRtpSender>()
+
+/**
+ * Nível (dBFS) que abre o gate: voz fica acima, ruído de fundo abaixo.
+ * Se o ruído da sala ainda passar, aumente este valor (ex.: -36); se a voz
+ * estiver sendo cortada, diminua (ex.: -46).
+ */
+const NOISE_GATE_OPEN_DB = -40
+
+/** Tempo que o gate continua aberto depois que o nível cai (ms). */
+const NOISE_GATE_HOLD_MS = 250
+
+const NOISE_GATE_WORKLET = `
+class EchoCavNoiseGate extends AudioWorkletProcessor {
+  static get parameterDescriptors() {
+    return [
+      { name: 'enabled', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+      { name: 'threshold', defaultValue: ${NOISE_GATE_OPEN_DB}, minValue: -100, maxValue: 0, automationRate: 'k-rate' },
+      { name: 'holdMs', defaultValue: ${NOISE_GATE_HOLD_MS}, minValue: 0, maxValue: 2000, automationRate: 'k-rate' },
+    ]
+  }
+
+  constructor() {
+    super()
+    this.gain = 1
+    this.openUntil = 0
+  }
+
+  process(inputs, outputs, parameters) {
+    const input = inputs[0]
+    const output = outputs[0]
+    if (!input || input.length === 0 || !output || output.length === 0) {
+      return true
+    }
+
+    const frames = input[0].length
+    let sum = 0
+    for (let c = 0; c < input.length; c++) {
+      const data = input[c]
+      for (let i = 0; i < frames; i++) sum += data[i] * data[i]
+    }
+
+    const rms = Math.sqrt(sum / (frames * input.length))
+    const db = 20 * Math.log10(rms + 1e-8)
+    const holdSamples = (parameters.holdMs[0] / 1000) * sampleRate
+    if (db > parameters.threshold[0]) this.openUntil = currentFrame + holdSamples
+
+    const enabled = parameters.enabled[0] >= 0.5
+    const target = !enabled || currentFrame < this.openUntil ? 1 : 0
+
+    // Abertura rápida e fechamento mais lento: não corta começo/fim de palavra.
+    const tau = target > this.gain ? 0.008 : 0.08
+    const coeff = 1 - Math.exp(-(frames / sampleRate) / tau)
+    this.gain += (target - this.gain) * coeff
+
+    for (let c = 0; c < output.length; c++) {
+      const out = output[c]
+      const sourceChannel = input[c] || input[0]
+      for (let i = 0; i < out.length; i++) {
+        out[i] = sourceChannel[i] * this.gain
+      }
+    }
+
+    return true
+  }
+}
+
+registerProcessor('echocav-noise-gate', EchoCavNoiseGate)
+`
+
 // ---------------------------------------------------------------------------
 // Captura local
 // ---------------------------------------------------------------------------
@@ -144,7 +256,9 @@ let placeholderStream: MediaStream | null = null
 function getAudioConstraints(): MediaTrackConstraints {
   const enabled = useMediaStore.getState().noiseSuppression
   return {
-    echoCancellation: enabled,
+    // O cancelamento de eco fica sempre ligado: desligá-lo causa realimentação
+    // para quem usa caixas de som. O toggle controla ruído/ganho automático.
+    echoCancellation: true,
     noiseSuppression: enabled,
     autoGainControl: enabled,
   }
@@ -177,7 +291,17 @@ function describeMediaError(error: unknown): string {
  * Assim o app continua útil mesmo em máquinas sem webcam.
  */
 export function ensureLocalMedia(): Promise<MediaStream | null> {
-  if (localStream) return Promise.resolve(localStream)
+  // Cria o AudioContext AQUI, de forma síncrona, ainda dentro do clique em
+  // "Entrar". Criá-lo só depois do getUserMedia pode ser tarde demais: o
+  // navegador suspende o contexto e o gate não iniciaria.
+  getAudioContext()
+
+  if (localStream) {
+    // Garante o processamento mesmo se a primeira tentativa falhou (ex.:
+    // AudioContext suspenso até um gesto).
+    void ensureMicrophoneProcessing()
+    return Promise.resolve(localStream)
+  }
   if (mediaPromise) return mediaPromise
 
   mediaPromise = (async () => {
@@ -220,6 +344,12 @@ export function ensureLocalMedia(): Promise<MediaStream | null> {
       useMediaStore.getState().setLocalStream(stream)
       useMediaStore.getState().setError(null)
 
+      // Monta o noise gate sem bloquear a entrada na sala. Se o navegador
+      // demorar a liberar o AudioContext, as conexões começam com a faixa
+      // crua e são trocadas para a processada assim que o gate estiver ativo
+      // (via `replaceTrack`).
+      void ensureMicrophoneProcessing()
+
       // Reflete nos controles o que realmente foi capturado.
       const store = useGameStore.getState()
       if (!stream.getAudioTracks().length && store.micOn) store.setMicOn(false)
@@ -253,6 +383,12 @@ function applyLocalMediaState() {
 
   for (const track of localStream.getAudioTracks()) track.enabled = micOn
   for (const track of localStream.getVideoTracks()) track.enabled = camOn
+
+  // A faixa enviada aos peers é a processada; precisa seguir o mute também.
+  if (microphoneProcessing) {
+    microphoneProcessing.track.enabled = micOn
+    setGateEnabled(useMediaStore.getState().noiseSuppression)
+  }
 }
 
 /** Faixa de vídeo viva (a câmera pode ter sido encerrada para apagar o LED). */
@@ -262,6 +398,277 @@ function getLiveVideoTrack(): MediaStreamTrack | null {
     if (track.readyState === 'live') return track
   }
   return null
+}
+
+/** Faixa de áudio crua (sem processamento) atualmente viva. */
+function getLiveAudioTrack(): MediaStreamTrack | null {
+  if (!localStream) return null
+  for (const track of localStream.getAudioTracks()) {
+    if (track.readyState === 'live') return track
+  }
+  return null
+}
+
+/**
+ * Faixa que deve ser enviada aos peers.
+ *
+ * Usa a faixa processada somente quando o AudioContext está rodando; se ele
+ * foi suspenso pelo navegador, devolvemos null e o fluxo cai para a faixa
+ * crua (que ainda tem a supressão nativa), em vez de enviar silêncio.
+ */
+function getOutgoingAudioTrack(): MediaStreamTrack | null {
+  const processing = microphoneProcessing
+  if (!processing) return null
+  if (processing.context.state !== 'running') return null
+  if (processing.track.readyState !== 'live') return null
+  return processing.track
+}
+
+/** Troca a faixa de áudio enviada a todos os peers (sem renegociar o SDP). */
+function swapOutgoingAudioTrack(track: MediaStreamTrack) {
+  for (const sender of audioSenders.values()) {
+    if (sender.track === track) continue
+    sender.replaceTrack(track).catch(() => {
+      /* peer fechando: ignora */
+    })
+  }
+}
+
+/** Atualiza o parâmetro `enabled` do gate no AudioWorklet. */
+function setGateEnabled(enabled: boolean) {
+  const processing = microphoneProcessing
+  if (!processing) return
+  processing.gate.parameters
+    .get('enabled')
+    ?.setValueAtTime(enabled ? 1 : 0, processing.context.currentTime)
+}
+
+/** URL do módulo do AudioWorklet (criada uma vez, reaproveitada). */
+function getNoiseGateModuleUrl(): string {
+  if (!noiseGateModuleUrl) {
+    noiseGateModuleUrl = URL.createObjectURL(
+      new Blob([NOISE_GATE_WORKLET], { type: 'application/javascript' })
+    )
+  }
+  return noiseGateModuleUrl
+}
+
+/**
+ * Cria (ou reaproveita) o AudioContext.
+ *
+ * Chamada de forma síncrona no início de `ensureLocalMedia`, ainda dentro do
+ * clique em "Entrar": assim o navegador considera o contexto liberado e o
+ * áudio não fica suspenso depois do prompt de permissão.
+ */
+function getAudioContext(): AudioContext | null {
+  if (sharedAudioContext) return sharedAudioContext
+
+  const AudioContextCtor =
+    typeof window !== 'undefined'
+      ? window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext
+      : undefined
+  if (!AudioContextCtor) return null
+
+  try {
+    const context = new AudioContextCtor({ latencyHint: 'interactive' })
+    sharedAudioContext = context
+
+    resumeAudioContext = () => {
+      if (context.state === 'suspended') {
+        void context.resume().catch(() => {})
+      }
+    }
+    window.addEventListener('pointerdown', resumeAudioContext, { passive: true })
+    window.addEventListener('keydown', resumeAudioContext)
+
+    // Se o contexto só conseguir iniciar depois de um gesto, monta o
+    // processamento assim que ele ficar disponível.
+    context.onstatechange = () => {
+      if (
+        context.state === 'running' &&
+        localStream &&
+        !microphoneProcessing
+      ) {
+        void ensureMicrophoneProcessing()
+      }
+    }
+
+    void context.resume().catch(() => {})
+    return context
+  } catch (error) {
+    console.warn('[webrtc] AudioContext indisponível:', error)
+    return null
+  }
+}
+
+/** Fecha o AudioContext compartilhado e remove os listeners de retomada. */
+function disposeAudioContext() {
+  const context = sharedAudioContext
+  if (!context) return
+
+  sharedAudioContext = null
+  context.onstatechange = null
+
+  if (resumeAudioContext) {
+    window.removeEventListener('pointerdown', resumeAudioContext)
+    window.removeEventListener('keydown', resumeAudioContext)
+    resumeAudioContext = null
+  }
+
+  void context.close().catch(() => {})
+}
+
+/**
+ * Garante o processamento do microfone sem montar duas cadeias em paralelo
+ * (o AudioContext pode disparar `onstatechange` durante a própria montagem).
+ */
+async function ensureMicrophoneProcessing(): Promise<void> {
+  if (microphoneProcessing) {
+    if (microphoneProcessing.context.state === 'suspended') {
+      try {
+        await microphoneProcessing.context.resume()
+      } catch {
+        /* sem gesto: tenta de novo no próximo clique */
+      }
+    }
+    return
+  }
+
+  if (isSettingUpMicrophoneProcessing) return
+
+  isSettingUpMicrophoneProcessing = true
+  try {
+    await setupMicrophoneProcessing()
+  } finally {
+    isSettingUpMicrophoneProcessing = false
+  }
+}
+
+/**
+ * Monta a cadeia microfone → high-pass → noise gate → destination.
+ *
+ * Deve ser chamada logo após `getUserMedia` (dentro do gesto de entrada), para
+ * o AudioContext já nascer liberado. Se o navegador não suportar AudioWorklet
+ * ou o contexto não iniciar, seguimos sem processamento (fallback: faixa crua).
+ */
+async function setupMicrophoneProcessing(): Promise<void> {
+  const rawTrack = getLiveAudioTrack()
+  if (!rawTrack) return
+
+  const context = getAudioContext()
+  if (!context) return
+
+  try {
+    if (!context.audioWorklet) {
+      throw new Error('AudioWorklet indisponível')
+    }
+
+    if (!workletLoadedContexts.has(context)) {
+      await context.audioWorklet.addModule(getNoiseGateModuleUrl())
+      workletLoadedContexts.add(context)
+    }
+
+    await context.resume()
+    if (context.state !== 'running') {
+      throw new Error(`AudioContext não iniciou (${context.state})`)
+    }
+
+    const source = context.createMediaStreamSource(new MediaStream([rawTrack]))
+    const highpass = context.createBiquadFilter()
+    highpass.type = 'highpass'
+    highpass.frequency.value = 85
+    highpass.Q.value = 0.7
+
+    const gate = new AudioWorkletNode(context, 'echocav-noise-gate', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    })
+
+    const destination = context.createMediaStreamDestination()
+    const sink = context.createGain()
+    sink.gain.value = 0 // mantém o grafo ativo sem eco nos alto-falantes
+
+    source.connect(highpass)
+    highpass.connect(gate)
+    gate.connect(destination)
+    gate.connect(sink)
+    sink.connect(context.destination)
+
+    const track = destination.stream.getAudioTracks()[0]
+    if (!track) throw new Error('sem faixa de áudio processada')
+
+    const processing: MicrophoneProcessing = {
+      context,
+      source,
+      highpass,
+      gate,
+      destination,
+      sink,
+      track,
+      rawTrack,
+    }
+
+    // Se o navegador suspender o contexto (ex.: após dormir), volta para a
+    // faixa crua e tenta retomar em qualquer gesto do usuário.
+    context.onstatechange = () => {
+      if (microphoneProcessing !== processing) return
+
+      if (processing.context.state === 'running') {
+        swapOutgoingAudioTrack(processing.track)
+      } else if (processing.context.state === 'suspended') {
+        const raw = getLiveAudioTrack()
+        if (raw) swapOutgoingAudioTrack(raw)
+        resumeAudioContext?.()
+      }
+    }
+
+    microphoneProcessing = processing
+    setGateEnabled(useMediaStore.getState().noiseSuppression)
+
+    // Aplicado ao estado atual do microfone e ao gate.
+    applyLocalMediaState()
+
+    // Se já existiam peers com a faixa crua, passa a enviar a processada.
+    swapOutgoingAudioTrack(track)
+  } catch (error) {
+    console.warn(
+      '[webrtc] redução de ruído indisponível neste navegador:',
+      error
+    )
+  }
+}
+
+/** Desmonta a cadeia de processamento e libera o AudioContext. */
+function disposeMicrophoneProcessing() {
+  const processing = microphoneProcessing
+  microphoneProcessing = null
+
+  if (processing) {
+    try {
+      processing.track.stop()
+    } catch {
+      /* ignorado */
+    }
+
+    for (const node of [
+      processing.source,
+      processing.highpass,
+      processing.gate,
+      processing.destination,
+      processing.sink,
+    ]) {
+      try {
+        node.disconnect()
+      } catch {
+        /* ignorado */
+      }
+    }
+  }
+
+  disposeAudioContext()
 }
 
 /** Substitui o stream local (novo objeto) para a prévia reagir na hora. */
@@ -380,11 +787,23 @@ function createPeer(remoteId: string): RTCPeerConnection | null {
   peers.set(remoteId, pc)
   pendingIce.set(remoteId, [])
 
-  // Envia nossas faixas locais (se já temos permissão).
+  // Envia nossas faixas locais (se já temos permissão). O áudio sai pela
+  // faixa processada (noise gate) quando o AudioContext está ativo.
   if (localStream) {
-    for (const track of localStream.getTracks()) {
-      const sender = pc.addTrack(track, localStream)
+    const outgoingAudio = getOutgoingAudioTrack()
+    const outgoingTracks = localStream.getTracks().map((track) =>
+      track.kind === 'audio' ? outgoingAudio ?? track : track
+    )
+    // Evita a mesma faixa duas vezes caso haja mais de um microfone.
+    const uniqueTracks = outgoingTracks.filter(
+      (track, index) => outgoingTracks.indexOf(track) === index
+    )
+    const outgoingStream = new MediaStream(uniqueTracks)
+
+    for (const track of uniqueTracks) {
+      const sender = pc.addTrack(track, outgoingStream)
       if (track.kind === 'video') videoSenders.set(remoteId, sender)
+      if (track.kind === 'audio') audioSenders.set(remoteId, sender)
     }
   }
 
@@ -641,6 +1060,7 @@ function closePeer(remoteId: string) {
   clearRecovery(remoteId)
   recoveryAttempts.delete(remoteId)
   videoSenders.delete(remoteId)
+  audioSenders.delete(remoteId)
   remoteMediaStreams.delete(remoteId)
   useMediaStore.getState().removeRemoteStream(remoteId)
 }
@@ -917,6 +1337,9 @@ export async function setMicEnabled(on: boolean) {
     if (!localStream) useGameStore.getState().setMicOn(false)
   }
 
+  // Clique é um gesto: aproveita para (re)criar o gate se necessário.
+  if (on) void ensureMicrophoneProcessing()
+
   applyLocalMediaState()
   const store = useGameStore.getState()
   sendMediaState(store.micOn, store.camOn, store.screenOn)
@@ -958,22 +1381,30 @@ export async function setCamEnabled(on: boolean) {
  */
 export async function setNoiseSuppressionEnabled(enabled: boolean) {
   useMediaStore.getState().setNoiseSuppression(enabled)
+  setGateEnabled(enabled)
 
-  if (!localStream) return
+  if (!localStream) {
+    // Ainda sem mídia: a preferência será aplicada na próxima captura.
+    return
+  }
+
+  // Se o processamento não tinha iniciado (ex.: AudioContext suspenso),
+  // tenta de novo — este toggle é acionado por um clique (gesto do usuário).
+  void ensureMicrophoneProcessing()
 
   await Promise.all(
     localStream.getAudioTracks().map(async (track) => {
       try {
         await track.applyConstraints({
-          echoCancellation: enabled,
+          echoCancellation: true,
           noiseSuppression: enabled,
           autoGainControl: enabled,
         })
       } catch (error) {
-        // Alguns dispositivos não permitem reconfigurar a faixa; mantemos o
-        // estado na UI e a preferência vale para a próxima captura.
+        // Alguns dispositivos não permitem reconfigurar a faixa; o gate do
+        // AudioWorklet continua garantindo a redução de ruído.
         console.warn(
-          '[webrtc] não foi possível alterar a redução de ruído:',
+          '[webrtc] não foi possível alterar a redução de ruído do navegador:',
           error
         )
       }
@@ -1000,6 +1431,12 @@ export function getMediaDebugSnapshot() {
           video: screenStream.getVideoTracks().length,
         }
       : null,
+    audioProcessing: microphoneProcessing
+      ? {
+          context: microphoneProcessing.context.state,
+          gateEnabled: useMediaStore.getState().noiseSuppression,
+        }
+      : null,
     peers: [...peers.entries()].map(([id, pc]) => ({
       id,
       connectionState: pc.connectionState,
@@ -1018,6 +1455,7 @@ export function getMediaDebugSnapshot() {
 /** Para as faixas locais e fecha tudo (ao desmontar a tela do jogo). */
 export function teardownMedia() {
   closeAllPeers()
+  disposeMicrophoneProcessing()
   if (localStream) {
     for (const track of localStream.getTracks()) track.stop()
     localStream = null

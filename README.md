@@ -181,10 +181,12 @@ EchoCAV/
    efeito de sair e entrar na sala, sem precisar fazer nada.
 10. O botão **Áudio** abre um painel com o **volume geral dos outros
     jogadores** (aplicado a todos os `<audio>` remotos e salvo no
-    `localStorage`) e a opção **Remover ruído**, que liga/desliga em tempo
-    real a supressão de ruído/eco e o ganho automático do microfone via
-    `applyConstraints`. As mesmas restrições valem para a captura de fallback
-    (áudio sem câmera).
+    `localStorage`) e a opção **Remover ruído**. Ela combina a supressão
+    nativa do navegador (`applyConstraints`) com um **noise gate real** no
+    áudio enviado: antes de chegar aos peers, o microfone passa por um
+    high-pass + gate implementado em `AudioWorklet` (fecha em silêncio quando
+    o nível fica abaixo de −40 dBFS). As mesmas restrições valem para a
+    captura de fallback (áudio sem câmera).
 11. No painel **"Conectado com…"**, cada jogador tem um **slider de volume
     individual**. O volume final é o volume geral multiplicado pelo
     individual; em 0%, aquela pessoa fica muda para você sem alterar os
@@ -204,6 +206,8 @@ EchoCAV/
   `client/src/scene/RemoteVideoBubble.tsx`.
 - **Painel da tela compartilhada**: `client/src/ui/ScreenShareOverlay.tsx`.
 - **Captura de câmera/tela**: `client/src/media/webrtc.ts`.
+- **Noise gate (limiar/tempo de espera)**: constantes `NOISE_GATE_OPEN_DB` e
+  `NOISE_GATE_HOLD_MS` em `client/src/media/webrtc.ts`.
 - **Servidores STUN**: `ICE_SERVERS` em `client/src/media/webrtc.ts`.
 - **TURN**: configure `VITE_TURN_URL`, `VITE_TURN_USERNAME` e
   `VITE_TURN_CREDENTIAL` no `client/.env` (ou na Vercel). É o que permite
