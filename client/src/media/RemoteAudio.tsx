@@ -6,7 +6,7 @@ import {
   reportAudioPlaying,
   unregisterRemoteAudio,
 } from './audioUnlock'
-import { useMediaStore } from './mediaStore'
+import { resolvePlayerVolume, useMediaStore } from './mediaStore'
 
 interface RemoteAudioStreamProps {
   playerId: string
@@ -22,8 +22,29 @@ interface RemoteAudioStreamProps {
  * mutamos o elemento. Isso evita pausar/retomar (e ser bloqueado pelo
  * navegador) toda vez que alguém entra ou sai da zona.
  */
-function RemoteAudioStream({ playerId, stream, audible }: RemoteAudioStreamProps) {
+function RemoteAudioStream({
+  playerId,
+  stream,
+  audible,
+}: RemoteAudioStreamProps) {
   const audioRef = useRef<HTMLAudioElement>(null)
+
+  // Volume geral × individual. O individual é resolvido pelo id atual e,
+  // se ainda não houver ajuste nesta sessão, pelo nome salvo no localStorage.
+  const remoteVolume = useMediaStore((state) => state.remoteVolume)
+  const playerVolumes = useMediaStore((state) => state.playerVolumes)
+  const playerVolumesByName = useMediaStore(
+    (state) => state.playerVolumesByName
+  )
+  const playerName = useGameStore((state) => state.players[playerId]?.name)
+  const volume =
+    remoteVolume *
+    resolvePlayerVolume(
+      playerVolumes,
+      playerVolumesByName,
+      playerId,
+      playerName
+    )
 
   // O `play()` é assíncrono; guardamos o estado de audibilidade mais recente
   // para desmutar corretamente mesmo se ele mudar durante o await.
@@ -40,6 +61,7 @@ function RemoteAudioStream({ playerId, stream, audible }: RemoteAudioStreamProps
     if (!element) return
 
     element.srcObject = stream
+    element.volume = volume
     registerRemoteAudio(element)
 
     // Começamos SEMPRE mudos. Autoplay mudo é permitido por todos os
@@ -117,6 +139,13 @@ function RemoteAudioStream({ playerId, stream, audible }: RemoteAudioStreamProps
     element.muted = !audible
     if (!element.muted) reportAudioPlaying()
   }, [audible])
+
+  // Volume efetivo (geral × individual) definido nos controles de áudio.
+  useEffect(() => {
+    const element = audioRef.current
+    if (!element) return
+    element.volume = Math.min(1, Math.max(0, volume))
+  }, [volume])
 
   // Sem `autoPlay`: quem inicia é o efeito acima, já com o elemento mudo.
   return <audio ref={audioRef} playsInline data-remote-audio={playerId} />

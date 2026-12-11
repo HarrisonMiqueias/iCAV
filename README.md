@@ -10,7 +10,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. O vídeo aparece em uma bolha sobre o avatar remoto; o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Para os demais, o avatar continua mostrando a câmera. Quem recebe vê a tela em um painel grande (com botão de tela cheia).
 - **Proximidade**: anel brilhante nos avatares e painel "Conectado com…" quando dois jogadores estão perto **ou** na mesma zona privada.
-- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera**, **compartilhar tela** e **chat lateral**.
+- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera**, **compartilhar tela**, **volume geral/redução de ruído** e **chat lateral**. O painel "Conectado com…" tem **volume individual por jogador**.
 
 ---
 
@@ -179,6 +179,18 @@ EchoCAV/
 9. Se o ICE cair (`disconnected`/`failed`), o app tenta **ICE restart** e, se
    ainda não voltar, **recria a `RTCPeerConnection` automaticamente** — o mesmo
    efeito de sair e entrar na sala, sem precisar fazer nada.
+10. O botão **Áudio** abre um painel com o **volume geral dos outros
+    jogadores** (aplicado a todos os `<audio>` remotos e salvo no
+    `localStorage`) e a opção **Remover ruído**, que liga/desliga em tempo
+    real a supressão de ruído/eco e o ganho automático do microfone via
+    `applyConstraints`. As mesmas restrições valem para a captura de fallback
+    (áudio sem câmera).
+11. No painel **"Conectado com…"**, cada jogador tem um **slider de volume
+    individual**. O volume final é o volume geral multiplicado pelo
+    individual; em 0%, aquela pessoa fica muda para você sem alterar os
+    demais. O ajuste é salvo no `localStorage` **pelo nome** (sem diferenciar
+    maiúsculas ou espaços extras), então continua valendo depois de recarregar
+    e em novas conexões. Jogadores com o mesmo nome compartilham o ajuste.
 
 ---
 

@@ -134,6 +134,22 @@ let placeholderStream: MediaStream | null = null
 // Captura local
 // ---------------------------------------------------------------------------
 
+/**
+ * Restrições de áudio usadas na captura.
+ *
+ * Aplicamos as mesmas restrições também no fallback "somente microfone":
+ * antes, quando a câmera não existia, o áudio era capturado sem filtro nenhum
+ * (`{ audio: true }`) e o ruído de fundo ia direto para os outros jogadores.
+ */
+function getAudioConstraints(): MediaTrackConstraints {
+  const enabled = useMediaStore.getState().noiseSuppression
+  return {
+    echoCancellation: enabled,
+    noiseSuppression: enabled,
+    autoGainControl: enabled,
+  }
+}
+
 /** Traduz erros comuns de getUserMedia em mensagens amigáveis. */
 function describeMediaError(error: unknown): string {
   const name = (error as { name?: string } | null)?.name
@@ -176,11 +192,7 @@ export function ensureLocalMedia(): Promise<MediaStream | null> {
 
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
+          audio: getAudioConstraints(),
           video: {
             width: { ideal: 640 },
             height: { ideal: 480 },
@@ -193,9 +205,11 @@ export function ensureLocalMedia(): Promise<MediaStream | null> {
         // Permissão negada: não adianta tentar de novo com menos dispositivos.
         if (name === 'NotAllowedError' || name === 'SecurityError') throw error
 
-        // Sem webcam? Tenta apenas o microfone.
+        // Sem webcam? Tenta apenas o microfone (mantendo os filtros de áudio).
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: getAudioConstraints(),
+          })
         } catch {
           // Sem microfone? Tenta apenas a câmera.
           stream = await navigator.mediaDevices.getUserMedia({ video: true })
@@ -933,6 +947,38 @@ export async function setCamEnabled(on: boolean) {
   applyLocalMediaState()
   const store = useGameStore.getState()
   sendMediaState(store.micOn, store.camOn, store.screenOn)
+}
+
+/**
+ * Liga/desliga a redução de ruído do microfone local em tempo real.
+ *
+ * `applyConstraints` reconfigura a faixa já capturada, sem parar a
+ * transmissão nem renegociar o WebRTC. A preferência também fica salva e é
+ * usada na próxima captura (inclusive no fallback de áudio sem câmera).
+ */
+export async function setNoiseSuppressionEnabled(enabled: boolean) {
+  useMediaStore.getState().setNoiseSuppression(enabled)
+
+  if (!localStream) return
+
+  await Promise.all(
+    localStream.getAudioTracks().map(async (track) => {
+      try {
+        await track.applyConstraints({
+          echoCancellation: enabled,
+          noiseSuppression: enabled,
+          autoGainControl: enabled,
+        })
+      } catch (error) {
+        // Alguns dispositivos não permitem reconfigurar a faixa; mantemos o
+        // estado na UI e a preferência vale para a próxima captura.
+        console.warn(
+          '[webrtc] não foi possível alterar a redução de ruído:',
+          error
+        )
+      }
+    })
+  )
 }
 
 // ---------------------------------------------------------------------------
