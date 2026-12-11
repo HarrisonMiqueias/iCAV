@@ -10,7 +10,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.
 - **Proximidade**: anel brilhante nos avatares e painel "Conectado com…" quando dois jogadores estão perto **ou** na mesma zona privada.
-- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera**, **compartilhar tela**, **volume geral/redução de ruído** e **chat lateral**. O painel "Conectado com…" tem **volume individual por jogador**.
+- Barra inferior estilo Gather: **mutar mic**, **ligar/desligar câmera**, **compartilhar tela**, **volume geral/redução de ruído** e **chat lateral**. O painel "Conectado com…" tem **volume individual**, **mute local** e **botão para silenciar o microfone do jogador para todos**.
 
 ---
 
@@ -140,6 +140,7 @@ EchoCAV/
 | `player:join` `{ name, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
 | `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
+| `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **para todos**. |
 | `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
 | `chat:message` `{ text }` | Servidor valida e repassa para todos. |
 
@@ -150,6 +151,7 @@ EchoCAV/
 | `player:joined` `{ player }` | Novo jogador. |
 | `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |
 | `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela. |
+| `player:force-mute` `{ by }` | Só para o alvo: desligue sua faixa de áudio (alguém silenciou seu mic). |
 | `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador. |
 | `player:left` `{ id }` | Jogador saiu. |
 | `chat:message` | Mensagem de chat (ou mensagem de sistema). |
@@ -191,12 +193,17 @@ EchoCAV/
     o nível fica abaixo de −40 dBFS). As mesmas restrições valem para a
     captura de fallback (áudio sem câmera).
 11. No painel **"Conectado com…"**, cada jogador tem um **slider de volume
-    individual** e um **botão de mutar**. O volume final é o volume geral
-    multiplicado pelo individual; em 0% (ou mutado), aquela pessoa fica muda
-    para você sem alterar os demais — desmutar volta ao volume anterior. O
-    ajuste é salvo no `localStorage` **pelo nome** (sem diferenciar
-    maiúsculas ou espaços extras), então continua valendo depois de recarregar
-    e em novas conexões. Jogadores com o mesmo nome compartilham o ajuste.
+    individual**, um **botão de alto-falante** (muta só para você) e um
+    **botão de microfone** (desliga o mic dele para todos). O volume final é
+    o volume geral multiplicado pelo individual; em 0% (ou mutado no
+    alto-falante), aquela pessoa fica muda para você sem alterar os demais —
+    desmutar volta ao volume anterior. O botão de microfone envia
+    `player:force-mute`; o servidor marca `micOn=false`, avisa a sala e o
+    cliente do alvo desliga a faixa de áudio de verdade (o alvo pode religar
+    depois pelo próprio botão). O ajuste de volume é salvo no `localStorage`
+    **pelo nome** (sem diferenciar maiúsculas ou espaços extras), então
+    continua valendo depois de recarregar e em novas conexões. Jogadores com o
+    mesmo nome compartilham o ajuste.
 
 ---
 

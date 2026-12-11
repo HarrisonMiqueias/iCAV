@@ -92,6 +92,18 @@ export function sendMediaState(
   socket.emit('player:media', { micOn, camOn, screenOn })
 }
 
+/**
+ * Pede ao servidor para desligar o microfone de outro jogador **para todos**.
+ *
+ * O servidor marca o alvo como `micOn=false` e envia um evento só para ele,
+ * que desliga a faixa de áudio de verdade. O alvo pode religar o microfone
+ * depois pelo próprio botão.
+ */
+export function forceMutePlayer(targetId: string) {
+  if (!socket.connected || !targetId) return
+  socket.emit('player:force-mute', { targetId })
+}
+
 /** Envia uma mensagem de chat. */
 export function sendChatMessage(text: string) {
   if (!socket.connected) return

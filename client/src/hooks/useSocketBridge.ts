@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { localState } from '../game/localState'
+import { setMicEnabled } from '../media/webrtc'
 import { socket, SERVER_URL } from '../socket'
 import { useGameStore } from '../store'
 import type { ChatMessage, PlayerState } from '../types'
@@ -62,6 +63,18 @@ export function useSocketBridge() {
       if (payload?.id) useGameStore.getState().removePlayer(payload.id)
     }
 
+    /**
+     * Outro jogador desligou o nosso microfone para a sala inteira.
+     *
+     * O servidor já marcou `micOn=false` no estado de todos; aqui desligamos
+     * a faixa de áudio local de verdade (o mesmo caminho do botão de mic).
+     */
+    const onForcedMute = () => {
+      const store = useGameStore.getState()
+      if (store.status !== 'online' || !store.micOn) return
+      void setMicEnabled(false)
+    }
+
     const onChatMessage = (message: ChatMessage) => {
       if (message?.id) useGameStore.getState().addMessage(message)
     }
@@ -103,6 +116,7 @@ export function useSocketBridge() {
     socket.on('player:joined', onPlayerJoined)
     socket.on('player:moved', onPlayerMoved)
     socket.on('player:media', onPlayerMedia)
+    socket.on('player:force-mute', onForcedMute)
     socket.on('player:left', onPlayerLeft)
     socket.on('chat:message', onChatMessage)
     socket.on('connect', onConnect)
@@ -115,6 +129,7 @@ export function useSocketBridge() {
       socket.off('player:joined', onPlayerJoined)
       socket.off('player:moved', onPlayerMoved)
       socket.off('player:media', onPlayerMedia)
+      socket.off('player:force-mute', onForcedMute)
       socket.off('player:left', onPlayerLeft)
       socket.off('chat:message', onChatMessage)
       socket.off('connect', onConnect)

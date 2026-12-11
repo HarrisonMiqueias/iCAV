@@ -1,10 +1,18 @@
 import { useRef } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import {
   resolvePlayerVolume,
   useMediaStore,
 } from '../media/mediaStore'
+import { forceMutePlayer } from '../socket'
 import { useGameStore } from '../store'
-import { SignalIcon, VolumeIcon, VolumeOffIcon } from './Icons'
+import {
+  MicIcon,
+  MicOffIcon,
+  SignalIcon,
+  VolumeIcon,
+  VolumeOffIcon,
+} from './Icons'
 
 /**
  * ============================================================================
@@ -17,9 +25,15 @@ import { SignalIcon, VolumeIcon, VolumeOffIcon } from './Icons'
  *  É o feedback visual principal da regra "voz por zonas": o áudio remoto
  *  só é liberado para quem aparece nesta lista.
  *
- *  Cada linha também tem o volume individual daquele jogador e um botão de
- *  mutar. O volume efetivo é o volume geral (painel "Áudio") multiplicado por
- *  este valor. O ajuste é salvo pelo nome, então continua valendo nas
+ *  Cada linha também tem:
+ *   - um slider de volume individual e um botão de alto-falante que muta o
+ *     jogador **só para você** (volume local, restaura ao desmutar);
+ *   - um botão de microfone que desliga o mic dele **para todos** (o servidor
+ *     avisa o cliente do jogador, que para de transmitir; ele pode religar
+ *     depois pelo próprio botão).
+ *
+ *  O volume efetivo é o volume geral (painel "Áudio") multiplicado pelo
+ *  individual. O ajuste é salvo pelo nome, então continua valendo nas
  *  próximas sessões.
  * ============================================================================
  */
@@ -31,6 +45,16 @@ export function ConnectionsPanel() {
     (state) => state.playerVolumesByName
   )
   const setPlayerVolume = useMediaStore((state) => state.setPlayerVolume)
+
+  // Estado real do microfone de cada jogador (vem do servidor). `useShallow`
+  // evita re-render a cada tick de posição.
+  const playerMicStates = useGameStore(
+    useShallow((state) =>
+      Object.fromEntries(
+        Object.values(state.players).map((player) => [player.id, player.micOn])
+      )
+    )
+  )
 
   // Último volume > 0 de cada jogador: permite desmutar voltando ao valor
   // anterior em vez de sempre saltar para 100%.
@@ -82,6 +106,7 @@ export function ConnectionsPanel() {
               ) * 100
             )
             const muted = percent === 0
+            const micOn = playerMicStates[connection.id] ?? false
 
             return (
               <li
@@ -101,7 +126,7 @@ export function ConnectionsPanel() {
                   </span>
                 </div>
 
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-1 flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -110,13 +135,13 @@ export function ConnectionsPanel() {
                     aria-label={
                       muted
                         ? `Ativar som de ${connection.name}`
-                        : `Silenciar ${connection.name}`
+                        : `Silenciar ${connection.name} para você`
                     }
                     aria-pressed={muted}
                     title={
                       muted
                         ? `Ativar som de ${connection.name}`
-                        : `Silenciar ${connection.name}`
+                        : `Silenciar ${connection.name} só para você`
                     }
                     className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition ${
                       muted
@@ -130,6 +155,34 @@ export function ConnectionsPanel() {
                       <VolumeIcon className="h-3.5 w-3.5" />
                     )}
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => forceMutePlayer(connection.id)}
+                    disabled={!micOn}
+                    aria-label={
+                      micOn
+                        ? `Desligar o microfone de ${connection.name} para todos`
+                        : `Microfone de ${connection.name} já está desligado`
+                    }
+                    title={
+                      micOn
+                        ? `Desligar o microfone de ${connection.name} para todos`
+                        : `Microfone de ${connection.name} já está desligado`
+                    }
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition ${
+                      micOn
+                        ? 'bg-amber-100 text-amber-700 hover:bg-amber-200'
+                        : 'cursor-default bg-stone-100 text-stone-400'
+                    }`}
+                  >
+                    {micOn ? (
+                      <MicIcon className="h-3.5 w-3.5" />
+                    ) : (
+                      <MicOffIcon className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+
                   <input
                     type="range"
                     min={0}

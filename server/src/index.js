@@ -312,6 +312,50 @@ io.on('connection', (socket) => {
   })
 
   // -------------------------------------------------------------------------
+  // SILENCIAR O MICROFONE DE OUTRO JOGADOR (para todos)
+  // O servidor marca o alvo como micOn=false, avisa a todos (o ícone de mic
+  // muda) e pede ao cliente do alvo que desligue a faixa de áudio de verdade.
+  // A mídia continua P2P: o evento só faz o alvo parar de transmitir.
+  // -------------------------------------------------------------------------
+  socket.on('player:force-mute', (payload) => {
+    const player = players.get(socket.id)
+    if (!player) return // ainda não entrou na sala
+
+    const targetId =
+      typeof payload?.targetId === 'string' ? payload.targetId : ''
+    if (!targetId || targetId === socket.id) return
+
+    const target = players.get(targetId)
+    if (!target || !target.micOn) return
+
+    // Anti-spam: no máximo um mute a cada 400 ms por jogador.
+    const now = Date.now()
+    if (now - (socket.data.lastForceMuteAt ?? 0) < 400) return
+    socket.data.lastForceMuteAt = now
+
+    target.micOn = false
+
+    // Todos (inclusive quem pediu) atualizam o ícone de microfone do alvo.
+    io.emit('player:media', {
+      id: target.id,
+      micOn: target.micOn,
+      camOn: target.camOn,
+      screenOn: target.screenOn,
+    })
+
+    // Só o cliente do alvo precisa parar a faixa de áudio local.
+    io.to(target.id).emit('player:force-mute', { by: player.name })
+
+    // Deixa claro no chat por que o microfone do jogador desligou.
+    io.emit(
+      'chat:message',
+      systemMessage(
+        `${player.name} silenciou o microfone de ${target.name}`
+      )
+    )
+  })
+
+  // -------------------------------------------------------------------------
   // SINALIZAÇÃO WEBRTC (áudio/vídeo real)
   // O servidor é apenas um "correio": repassa ofertas, respostas e candidatos
   // ICE entre dois jogadores. O áudio/vídeo vai direto de navegador para
