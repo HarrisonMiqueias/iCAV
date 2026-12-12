@@ -3,6 +3,7 @@ import type { MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
+import type { Gender } from '../types'
 
 interface PlayerModelProps {
   /** Cor base do avatar (vem do servidor). */
@@ -17,6 +18,8 @@ interface PlayerModelProps {
    * todos os clientes mostram o mesmo visual para a mesma pessoa.
    */
   seed?: string
+  /** Aparência do avatar (masculino/feminino). */
+  gender?: Gender
 }
 
 /** Estilos de camisa disponíveis. */
@@ -27,6 +30,7 @@ type ShirtStyle = (typeof SHIRT_STYLES)[number]
 const PANTS_COLORS = ['#46506b', '#3d3b3a', '#8a7757', '#5b4536'] as const
 const SHOE_COLORS = ['#37312d', '#e8e4da', '#6b4a33'] as const
 const TIE_COLORS = ['#7f1d2b', '#1f3a5f', '#2f5d46', '#3c2f2a'] as const
+const HAIR_COLORS = ['#2c211b', '#151312', '#5a3b26', '#7a4a2b', '#a9713d'] as const
 
 /** Peças fixas do visual (compartilhadas por todas as variações). */
 const OUTFIT = {
@@ -62,7 +66,12 @@ function hashString(value: string) {
  *  React é alterado a 60 FPS.
  * ============================================================================
  */
-export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
+export function PlayerModel({
+  color,
+  speedRef,
+  seed,
+  gender = 'male',
+}: PlayerModelProps) {
   // Referências das partes animadas
   const bodyRef = useRef<THREE.Group>(null!)
   const leftArmRef = useRef<THREE.Group>(null!)
@@ -73,6 +82,17 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
   // Fase/amplitude da caminhada (mutáveis, sem re-render)
   const phase = useRef(0)
   const amplitude = useRef(0)
+
+  // Proporções: o avatar feminino é um pouco mais estreito (ombros, tronco e
+  // pernas). A altura é a mesma para não mudar a leitura do mundo isométrico.
+  const female = gender === 'female'
+  const legX = female ? 0.14 : 0.15
+  const legW = female ? 0.17 : 0.19
+  const torsoW = female ? 0.5 : 0.56
+  const torsoD = female ? 0.32 : 0.34
+  const shoulderX = female ? 0.345 : 0.375
+  /** Metade da profundidade do tronco: usada para apoiar detalhes na frente. */
+  const front = torsoD / 2
 
   // Cores derivadas: cabeça mais clara, membros mais escuros.
   const palette = useMemo(() => {
@@ -97,6 +117,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
       pants: PANTS_COLORS[(hash >>> 3) % PANTS_COLORS.length],
       shoe: SHOE_COLORS[(hash >>> 6) % SHOE_COLORS.length],
       tie: TIE_COLORS[(hash >>> 9) % TIE_COLORS.length],
+      hair: HAIR_COLORS[(hash >>> 12) % HAIR_COLORS.length],
     }
   }, [seed, color])
 
@@ -136,7 +157,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
     const shortSleeve = outfit.shirt === 'tee'
 
     return (
-      <group ref={ref} position={[side * 0.375, 1, 0]}>
+      <group ref={ref} position={[side * shoulderX, 1, 0]}>
         {shortSleeve ? (
           <>
             {/* Manga curta */}
@@ -203,9 +224,9 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
       {/* ---------------------------------------------------------------- */}
       {/* Pernas (pivôs nos quadris)                                        */}
       {/* ---------------------------------------------------------------- */}
-      <group ref={leftLegRef} position={[-0.15, 0.5, 0]}>
+      <group ref={leftLegRef} position={[-legX, 0.5, 0]}>
         <RoundedBox
-          args={[0.19, 0.5, 0.24]}
+          args={[legW, 0.5, 0.24]}
           radius={0.085}
           smoothness={4}
           position={[0, -0.25, 0]}
@@ -234,9 +255,9 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
         </RoundedBox>
       </group>
 
-      <group ref={rightLegRef} position={[0.15, 0.5, 0]}>
+      <group ref={rightLegRef} position={[legX, 0.5, 0]}>
         <RoundedBox
-          args={[0.19, 0.5, 0.24]}
+          args={[legW, 0.5, 0.24]}
           radius={0.085}
           smoothness={4}
           position={[0, -0.25, 0]}
@@ -269,7 +290,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
       {/* Tronco (camisa na cor do jogador)                                 */}
       {/* ---------------------------------------------------------------- */}
       <RoundedBox
-        args={[0.56, 0.55, 0.34]}
+        args={[torsoW, 0.55, torsoD]}
         radius={0.13}
         smoothness={4}
         position={[0, 0.775, 0]}
@@ -302,7 +323,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
             args={[0.085, 0.07, 0.035]}
             radius={0.015}
             smoothness={3}
-            position={[0, 0.955, 0.172]}
+            position={[0, 0.955, front + 0.002]}
           >
             <meshStandardMaterial color={outfit.tie} roughness={0.5} />
           </RoundedBox>
@@ -310,14 +331,14 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
             args={[0.095, 0.22, 0.03]}
             radius={0.02}
             smoothness={3}
-            position={[0, 0.835, 0.17]}
+            position={[0, 0.835, front]}
           >
             <meshStandardMaterial color={outfit.tie} roughness={0.5} />
           </RoundedBox>
 
           {/* Cinto com fivela */}
           <RoundedBox
-            args={[0.58, 0.07, 0.36]}
+            args={[torsoW + 0.02, 0.07, torsoD + 0.02]}
             radius={0.03}
             smoothness={3}
             position={[0, 0.515, 0]}
@@ -328,7 +349,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
             args={[0.09, 0.055, 0.03]}
             radius={0.01}
             smoothness={2}
-            position={[0, 0.515, 0.183]}
+            position={[0, 0.515, front + 0.013]}
           >
             <meshStandardMaterial
               color={OUTFIT.buckle}
@@ -352,7 +373,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
             args={[0.24, 0.08, 0.03]}
             radius={0.02}
             smoothness={3}
-            position={[0, 0.9, 0.165]}
+            position={[0, 0.9, front - 0.005]}
           >
             <meshStandardMaterial
               color={palette.light}
@@ -368,7 +389,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
         <>
           {/* Capuz abaixado (volume atrás do pescoço) */}
           <RoundedBox
-            args={[0.42, 0.22, 0.2]}
+            args={[female ? 0.4 : 0.42, 0.22, 0.2]}
             radius={0.09}
             smoothness={4}
             position={[0, 1.08, -0.12]}
@@ -379,7 +400,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
 
           {/* Cordões do capuz */}
           {[-0.055, 0.055].map((x) => (
-            <mesh key={x} position={[x, 0.925, 0.18]}>
+            <mesh key={x} position={[x, 0.925, front + 0.01]}>
               <cylinderGeometry args={[0.008, 0.008, 0.13, 6]} />
               <meshStandardMaterial color={OUTFIT.collar} roughness={0.7} />
             </mesh>
@@ -390,7 +411,7 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
             args={[0.32, 0.14, 0.04]}
             radius={0.02}
             smoothness={3}
-            position={[0, 0.69, 0.168]}
+            position={[0, 0.69, front - 0.002]}
           >
             <meshStandardMaterial color={palette.dark} roughness={0.7} />
           </RoundedBox>
@@ -426,6 +447,80 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
         <meshStandardMaterial color={palette.light} roughness={0.5} />
       </RoundedBox>
 
+      {/* ---------------------------------------------------------------- */}
+      {/* Cabelo (define a silhueta masculina/feminina)                     */}
+      {/* ---------------------------------------------------------------- */}
+      {female ? (
+        <>
+          {/* Topo/chapéu de cabelo */}
+          <RoundedBox
+            args={[0.46, 0.16, 0.47]}
+            radius={0.07}
+            smoothness={4}
+            position={[0, 1.45, -0.02]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
+          </RoundedBox>
+
+          {/* Franja curta sobre a testa */}
+          <RoundedBox
+            args={[0.44, 0.1, 0.1]}
+            radius={0.04}
+            smoothness={4}
+            position={[0, 1.47, 0.17]}
+          >
+            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
+          </RoundedBox>
+
+          {/* Cabelo comprido caindo atrás, até os ombros */}
+          <RoundedBox
+            args={[0.5, 0.62, 0.16]}
+            radius={0.08}
+            smoothness={4}
+            position={[0, 1.16, -0.225]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
+          </RoundedBox>
+
+          {/* Mechas laterais emoldurando o rosto */}
+          {[-0.2, 0.2].map((x) => (
+            <RoundedBox
+              key={x}
+              args={[0.1, 0.42, 0.16]}
+              radius={0.05}
+              smoothness={4}
+              position={[x, 1.24, -0.03]}
+              castShadow
+            >
+              <meshStandardMaterial color={outfit.hair} roughness={0.62} />
+            </RoundedBox>
+          ))}
+        </>
+      ) : (
+        <>
+          {/* Corte curto: topo + nuca */}
+          <RoundedBox
+            args={[0.44, 0.14, 0.45]}
+            radius={0.06}
+            smoothness={4}
+            position={[0, 1.455, -0.01]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.44, 0.2, 0.08]}
+            radius={0.03}
+            smoothness={4}
+            position={[0, 1.36, -0.225]}
+          >
+            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
+          </RoundedBox>
+        </>
+      )}
+
       {/* Olhos escuros e quentes (esferas para acompanhar a cabeça redonda) */}
       <mesh position={[-0.085, 1.34, 0.19]}>
         <sphereGeometry args={[0.037, 16, 16]} />
@@ -445,6 +540,19 @@ export function PlayerModel({ color, speedRef, seed }: PlayerModelProps) {
         <sphereGeometry args={[0.012, 10, 10]} />
         <meshBasicMaterial color="#fffaf2" />
       </mesh>
+
+      {/* Sobrancelhas: dão expressão e reforçam a leitura do rosto */}
+      {[-0.085, 0.085].map((x) => (
+        <RoundedBox
+          key={x}
+          args={[female ? 0.075 : 0.09, 0.016, 0.02]}
+          radius={0.007}
+          smoothness={2}
+          position={[x, 1.398, 0.207]}
+        >
+          <meshStandardMaterial color={outfit.hair} roughness={0.7} />
+        </RoundedBox>
+      ))}
 
       {/* "Nariz", para deixar claro para onde o avatar olha */}
       <mesh position={[0, 1.24, 0.2]} scale={[1, 0.72, 0.9]}>

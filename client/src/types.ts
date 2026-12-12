@@ -2,11 +2,16 @@
  * Tipos compartilhados entre UI (React) e cena 3D (React Three Fiber).
  */
 
+/** Gênero do avatar escolhido na tela de entrada. */
+export type Gender = 'male' | 'female'
+
 /** Estado de um jogador, exatamente como trafega pelo Socket.io. */
 export interface PlayerState {
   id: string
   name: string
   color: string
+  /** Aparência do avatar (masculino/feminino). */
+  gender: Gender
   /** Posição no eixo X do mundo (o piso vai de -20 a +20). */
   x: number
   /** Posição no eixo Z do mundo (o piso vai de -20 a +20). */

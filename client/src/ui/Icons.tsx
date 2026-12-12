@@ -174,3 +174,34 @@ export function PinIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
     </svg>
   )
 }
+
+export function LogoutIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M9 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3" />
+      <path d="M16 17l5-5-5-5" />
+      <path d="M21 12H9" />
+    </svg>
+  )
+}
+
+export function MaleIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="8.2" r="3.6" />
+      <path d="M4.8 20.2c0-3.8 3.2-6.9 7.2-6.9s7.2 3.1 7.2 6.9" />
+      <path d="M8.3 6.8c.4-1.9 1.9-3.2 3.7-3.2s3.3 1.3 3.7 3.2" />
+    </svg>
+  )
+}
+
+export function FemaleIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="8.6" r="3.3" />
+      <path d="M4.8 20.2c0-3.8 3.2-6.9 7.2-6.9s7.2 3.1 7.2 6.9" />
+      <path d="M7.6 11.5c-1.4-1.4-2-3-2-4.7 0-2.8 2.8-5.2 6.4-5.2s6.4 2.4 6.4 5.2c0 1.7-.6 3.3-2 4.7" />
+      <path d="M8.9 6.6c.6-1.2 1.7-1.9 3.1-1.9s2.5.7 3.1 1.9" />
+    </svg>
+  )
+}

@@ -70,6 +70,7 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {string} id
  * @property {string} name
  * @property {string} color
+ * @property {'male'|'female'} gender
  * @property {number} x
  * @property {number} z
  * @property {number} rotation
@@ -215,6 +216,9 @@ io.on('connection', (socket) => {
     }
 
     const name = sanitizeName(payload?.name)
+    // Aparência do avatar. Qualquer valor desconhecido cai em "male", o que
+    // também mantém compatibilidade com clientes antigos (que não enviam nada).
+    const gender = payload?.gender === 'female' ? 'female' : 'male'
     const spawn = pickSpawn()
 
     // Reconexão: o cliente pode enviar a posição onde estava para não
@@ -230,6 +234,7 @@ io.on('connection', (socket) => {
       id: socket.id,
       name,
       color: pickColor(),
+      gender,
       x: canResume
         ? clamp(Number(resume.x), -FLOOR_HALF, FLOOR_HALF)
         : spawn.x,
@@ -411,8 +416,11 @@ io.on('connection', (socket) => {
 
   // -------------------------------------------------------------------------
   // SAIR / DESCONECTAR
+  // `player:leave` é o botão "Sair": o jogador volta para a tela de login sem
+  // fechar o socket, então pode entrar de novo imediatamente. O mesmo
+  // procedimento roda no disconnect (aba fechada, queda de rede etc.).
   // -------------------------------------------------------------------------
-  socket.on('disconnect', (reason) => {
+  const removeCurrentPlayer = (reason) => {
     const player = players.get(socket.id)
     if (!player) return
 
@@ -424,7 +432,11 @@ io.on('connection', (socket) => {
     console.log(
       `[leave] ${player.name} (${player.id}) motivos=${reason} | jogadores: ${players.size}`
     )
-  })
+  }
+
+  socket.on('player:leave', () => removeCurrentPlayer('leave'))
+
+  socket.on('disconnect', (reason) => removeCurrentPlayer(reason))
 })
 
 // ---------------------------------------------------------------------------

@@ -78,7 +78,12 @@ export function RemotePlayer({ id }: { id: string }) {
       rotation={[0, rotation.current, 0]}
       scale={PLAYER_SCALE}
     >
-      <PlayerModel color={player.color} speedRef={speedRef} seed={id} />
+      <PlayerModel
+        color={player.color}
+        speedRef={speedRef}
+        seed={id}
+        gender={player.gender}
+      />
       <NameTag
         name={player.name}
         color={player.color}

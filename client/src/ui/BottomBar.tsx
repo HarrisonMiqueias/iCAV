@@ -6,12 +6,14 @@ import {
   setNoiseSuppressionEnabled,
   setScreenEnabled,
 } from '../media/webrtc'
+import { leaveRoom } from '../socket'
 import { useGameStore } from '../store'
 import {
   CamIcon,
   CamOffIcon,
   ChatIcon,
   CloseIcon,
+  LogoutIcon,
   MicIcon,
   MicOffIcon,
   ScreenIcon,
@@ -52,7 +54,7 @@ function ControlButton({
       onClick={onClick}
       title={title}
       aria-label={title}
-      className={`relative flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl border transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 sm:h-14 sm:w-14 ${tone}`}
+      className={`relative flex h-11 w-11 flex-col items-center justify-center gap-1 rounded-xl border transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 sm:h-14 sm:w-14 ${tone}`}
     >
       {children}
       <span className="text-[9px] font-semibold leading-none tracking-wide">
@@ -222,6 +224,13 @@ export function BottomBar() {
     void setScreenEnabled(!screenOn)
   }
 
+  const handleLeave = () => {
+    // Reseta o estado local (o GameView desmonta e o WebRTC é encerrado no
+    // cleanup) e avisa o servidor para os outros verem a saída na hora.
+    setAudioOpen(false)
+    leaveRoom()
+  }
+
   return (
     <div className="pointer-events-none fixed bottom-4 left-1/2 z-30 -translate-x-1/2 px-3">
       <div className="pointer-events-auto glass relative flex items-center gap-2 p-2">
@@ -251,7 +260,7 @@ export function BottomBar() {
         <div className="mx-1 hidden h-9 w-px bg-stone-900/10 sm:block" />
 
         {/* Controles */}
-        <div className="flex items-center gap-1 sm:gap-1.5">
+        <div className="flex items-center gap-0.5 sm:gap-1.5">
           <ControlButton
             onClick={handleToggleMic}
             label={micOn ? 'Mic' : 'Mudo'}
@@ -318,6 +327,17 @@ export function BottomBar() {
             badge={unread}
           >
             <ChatIcon className="h-4 w-4" />
+          </ControlButton>
+
+          <div className="mx-1 hidden h-9 w-px bg-stone-900/10 sm:block" />
+
+          <ControlButton
+            onClick={handleLeave}
+            label="Sair"
+            title="Sair da sala e voltar à tela de login"
+            danger
+          >
+            <LogoutIcon className="h-4 w-4" />
           </ControlButton>
         </div>
       </div>

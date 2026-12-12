@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMessage, Connection, PlayerState, Zone } from './types'
+import type { ChatMessage, Connection, Gender, PlayerState, Zone } from './types'
 import { teleportLocal } from './game/localState'
 
 /**
@@ -18,12 +18,27 @@ import { teleportLocal } from './game/localState'
 
 export type GameStatus = 'idle' | 'joining' | 'online'
 
+const GENDER_KEY = 'echocav:gender'
+
+/** Lê o gênero salvo da última visita (padrão: masculino). */
+function readStoredGender(): Gender {
+  if (typeof localStorage === 'undefined') return 'male'
+  try {
+    return localStorage.getItem(GENDER_KEY) === 'female' ? 'female' : 'male'
+  } catch {
+    // Storage bloqueado (modo privado/configurações): usa o padrão.
+    return 'male'
+  }
+}
+
 interface GameStore {
   status: GameStatus
   /** ID de socket do jogador local (definido pelo servidor). */
   selfId: string | null
   /** Nome digitado na tela inicial. */
   selfName: string
+  /** Aparência escolhida na tela inicial (masculino/feminino). */
+  selfGender: Gender
   /** Todos os jogadores, indexados por id. Inclui o próprio jogador. */
   players: Record<string, PlayerState>
   messages: ChatMessage[]
@@ -43,6 +58,7 @@ interface GameStore {
   // ---- ações -------------------------------------------------------------
   setStatus: (status: GameStatus) => void
   setSelfName: (name: string) => void
+  setSelfGender: (gender: Gender) => void
   setError: (error: string | null) => void
   enterRoom: (self: PlayerState, players: PlayerState[]) => void
   applyMove: (id: string, x: number, z: number, rotation: number) => void
@@ -62,6 +78,8 @@ interface GameStore {
   setMicOn: (on: boolean) => void
   setCamOn: (on: boolean) => void
   setScreenOn: (on: boolean) => void
+  /** Sai da sala e volta para a tela inicial (mantém nome e gênero). */
+  leaveRoom: () => void
 }
 
 function toRecord(players: PlayerState[]): Record<string, PlayerState> {
@@ -72,6 +90,7 @@ export const useGameStore = create<GameStore>((set) => ({
   status: 'idle',
   selfId: null,
   selfName: '',
+  selfGender: readStoredGender(),
   players: {},
   messages: [],
   connections: [],
@@ -85,6 +104,17 @@ export const useGameStore = create<GameStore>((set) => ({
 
   setStatus: (status) => set({ status }),
   setSelfName: (selfName) => set({ selfName }),
+  setSelfGender: (selfGender) => {
+    // Guarda a preferência para a próxima visita (nome não é persistido).
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(GENDER_KEY, selfGender)
+      } catch {
+        /* modo privado: a preferência vale só para esta sessão */
+      }
+    }
+    set({ selfGender })
+  },
   setError: (error) => set({ error }),
 
   /**
@@ -94,9 +124,16 @@ export const useGameStore = create<GameStore>((set) => ({
   enterRoom: (self, players) =>
     set((state) => {
       // Preserva o nome que o usuário digitou (o servidor pode ter sanitizado).
+      // O gênero também cai para a escolha local se o servidor for antigo.
+      const gender: Gender =
+        self.gender === 'female' || self.gender === 'male'
+          ? self.gender
+          : state.selfGender
+
       const normalizedSelf: PlayerState = {
         ...self,
         name: self.name || state.selfName,
+        gender,
       }
 
       // Só teleporta quando realmente é uma entrada nova (evita "puxão"
@@ -109,7 +146,12 @@ export const useGameStore = create<GameStore>((set) => ({
         status: 'online',
         selfId: normalizedSelf.id,
         selfName: normalizedSelf.name,
+        selfGender: gender,
         players: toRecord(players.map((p) => (p.id === self.id ? normalizedSelf : p))),
+        // Entrada nova (não reconexão): limpa o histórico da sessão anterior,
+        // inclusive a mensagem de sistema "fulano saiu" gerada ao clicar em Sair.
+        messages: state.status === 'online' ? state.messages : [],
+        unread: state.status === 'online' ? state.unread : 0,
         micOn: normalizedSelf.micOn,
         camOn: normalizedSelf.camOn,
         screenOn: normalizedSelf.screenOn ?? false,
@@ -236,5 +278,25 @@ export const useGameStore = create<GameStore>((set) => ({
         screenOn,
         players: { ...state.players, [self.id]: { ...self, screenOn } },
       }
+    }),
+
+  /**
+   * Volta para a tela de login. A saída do canvas desmonta o `GameView`, e o
+   * `useWebRTC` fecha as conexões e para as faixas locais no cleanup.
+   * Nome, gênero e preferências de mic/câmera são mantidos para a próxima
+   * entrada; o estado da sala (jogadores, chat, conexões) é limpo.
+   */
+  leaveRoom: () =>
+    set({
+      status: 'idle',
+      selfId: null,
+      players: {},
+      messages: [],
+      connections: [],
+      selfZone: null,
+      chatOpen: false,
+      unread: 0,
+      screenOn: false,
+      error: null,
     }),
 }))

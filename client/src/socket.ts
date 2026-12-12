@@ -54,7 +54,13 @@ export function joinRoom(name: string) {
 
     socket.timeout(15000).emit(
       'player:join',
-      { name, micOn: current.micOn, camOn: current.camOn, screenOn: current.screenOn },
+      {
+        name,
+        gender: current.selfGender,
+        micOn: current.micOn,
+        camOn: current.camOn,
+        screenOn: current.screenOn,
+      },
       (err: unknown) => {
         if (!err) return
         const store = useGameStore.getState()
@@ -74,6 +80,19 @@ export function joinRoom(name: string) {
     socket.connect()
     socket.once('connect', attempt)
   }
+}
+
+/**
+ * Sai da sala e volta para a tela inicial.
+ *
+ * Avisa o servidor (para os outros jogadores verem a saída na hora) e reseta
+ * o estado local. O socket continua conectado, então a próxima entrada é
+ * imediata e o indicador "Servidor conectado" não pisca. O abandono do
+ * `GameView` faz o `useWebRTC` parar as faixas e fechar as conexões.
+ */
+export function leaveRoom() {
+  if (socket.connected) socket.emit('player:leave')
+  useGameStore.getState().leaveRoom()
 }
 
 /** Envia um movimento para o servidor (chamado ~15x/s pelo player local). */

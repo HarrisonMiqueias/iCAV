@@ -5,8 +5,14 @@ import { useSocketConnected } from '../hooks/useSocketConnected'
 import { ensureLocalMedia } from '../media/webrtc'
 import { joinRoom, SERVER_URL } from '../socket'
 import { useGameStore } from '../store'
-import { ChatIcon, MicIcon, UsersIcon } from './Icons'
+import type { Gender } from '../types'
+import { ChatIcon, FemaleIcon, MaleIcon, MicIcon, UsersIcon } from './Icons'
 import { Logo } from './Logo'
+
+const GENDER_OPTIONS: { value: Gender; label: string; Icon: typeof MaleIcon }[] = [
+  { value: 'male', label: 'Masculino', Icon: MaleIcon },
+  { value: 'female', label: 'Feminino', Icon: FemaleIcon },
+]
 
 /**
  * ============================================================================
@@ -25,6 +31,8 @@ export function JoinScreen() {
   const status = useGameStore((state) => state.status)
   const error = useGameStore((state) => state.error)
   const setSelfName = useGameStore((state) => state.setSelfName)
+  const selfGender = useGameStore((state) => state.selfGender)
+  const setSelfGender = useGameStore((state) => state.setSelfGender)
   const setStatus = useGameStore((state) => state.setStatus)
   const setError = useGameStore((state) => state.setError)
   const connected = useSocketConnected()
@@ -138,6 +146,37 @@ export function JoinScreen() {
               {name.length}/{MAX_NAME_LENGTH}
             </span>
           </div>
+
+          <fieldset className="mt-4" disabled={joining}>
+            <legend className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              Personagem
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {GENDER_OPTIONS.map(({ value, label, Icon }) => {
+                const selected = selfGender === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setSelfGender(value)}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                      selected
+                        ? 'border-amber-400 bg-amber-50 text-amber-900 ring-2 ring-amber-300/50'
+                        : 'border-stone-300/70 bg-white/70 text-stone-600 hover:border-amber-300/70 hover:bg-amber-50/60'
+                    }`}
+                  >
+                    <Icon
+                      className={`h-5 w-5 ${
+                        selected ? 'text-amber-600' : 'text-stone-400'
+                      }`}
+                    />
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
 
           {error && (
             <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] leading-relaxed text-rose-700">
