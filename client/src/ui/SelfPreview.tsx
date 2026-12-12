@@ -1,7 +1,12 @@
 import { useCallback } from 'react'
 import { useMediaStore } from '../media/mediaStore'
 import { useGameStore } from '../store'
-import { CamOffIcon } from './Icons'
+import { CamOffIcon, ExpandIcon } from './Icons'
+
+interface SelfPreviewProps {
+  /** Abre a visão ampliada da própria câmera (ou tela). */
+  onExpand?: () => void
+}
 
 /**
  * ============================================================================
@@ -12,9 +17,11 @@ import { CamOffIcon } from './Icons'
  *  espelho) e sempre mudo — o microfone local não deve voltar pelos
  *  alto-falantes. Quando o jogador compartilha a tela, a prévia passa a
  *  mostrar a tela (sem espelhar).
+ *
+ *  Clicar na prévia abre a visão ampliada (`ExpandedCamera` no `CameraDock`).
  * ============================================================================
  */
-export function SelfPreview() {
+export function SelfPreview({ onExpand }: SelfPreviewProps) {
   const localStream = useMediaStore((state) => state.localStream)
   const screenStream = useMediaStore((state) => state.screenStream)
   const camOn = useGameStore((state) => state.camOn)
@@ -51,12 +58,16 @@ export function SelfPreview() {
   return (
     <div
       data-self-preview
-      className={`overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur ${
+      className={`group pointer-events-auto overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur ${
         showingScreen ? 'w-64' : 'w-44'
       }`}
     >
-      <div
-        className={`relative bg-stone-200 ${
+      <button
+        type="button"
+        onClick={onExpand}
+        title="Ampliar minha câmera"
+        aria-label="Ampliar minha câmera"
+        className={`relative block w-full cursor-pointer bg-stone-200 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-500 ${
           showingScreen ? 'aspect-video' : 'aspect-[4/3]'
         }`}
       >
@@ -66,7 +77,7 @@ export function SelfPreview() {
           autoPlay
           playsInline
           muted
-          className={`h-full w-full ${
+          className={`h-full w-full transition duration-200 group-hover:brightness-90 ${
             showingScreen ? 'object-contain' : '-scale-x-100 object-cover'
           } ${showVideo ? '' : 'opacity-0'}`}
         />
@@ -81,7 +92,12 @@ export function SelfPreview() {
         <span className="absolute left-1.5 top-1.5 rounded-full bg-white/85 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-stone-600">
           você
         </span>
-      </div>
+
+        {/* Pista visual de que a prévia abre em tamanho maior. */}
+        <span className="absolute bottom-1 right-1 grid h-5 w-5 place-items-center rounded-md bg-stone-950/55 text-white opacity-70 transition group-hover:opacity-100">
+          <ExpandIcon className="h-3 w-3" />
+        </span>
+      </button>
 
       <div className="flex items-center justify-between gap-2 px-2 py-1">
         <span className="truncate text-[10px] font-semibold text-stone-800">
