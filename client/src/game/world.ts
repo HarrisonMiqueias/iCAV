@@ -32,6 +32,25 @@ export const PROXIMITY_RADIUS = 3.0
 /** Limite de caracteres do nome (mesmo limite do servidor). */
 export const MAX_NAME_LENGTH = 18
 
+/** Limite de caracteres do nome da sala (mesmo limite do servidor). */
+export const MAX_ROOM_LENGTH = 24
+
+/** Sala usada quando o campo fica vazio. */
+export const DEFAULT_ROOM = 'Principal'
+
+/**
+ * Normaliza o nome da sala do mesmo jeito que o servidor: remove espaços
+ * extras, limita o tamanho e usa "Principal" quando vazio. Assim " Sala 1 "
+ * e "sala  1" caem na mesma sala (a comparação ignora maiúsculas).
+ */
+export function normalizeRoomName(value: string): string {
+  const cleaned = value
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_ROOM_LENGTH)
+  return cleaned || DEFAULT_ROOM
+}
+
 /**
  * Zonas privadas (ampliadas: 11x11, antes 8x8).
  * - Sala de Reunião: canto noroeste (X/Z negativos).

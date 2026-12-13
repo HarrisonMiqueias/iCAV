@@ -1,6 +1,6 @@
 import { useSocketConnected } from '../hooks/useSocketConnected'
 import { useGameStore } from '../store'
-import { PinIcon, UsersIcon } from './Icons'
+import { PinIcon, RoomIcon, UsersIcon } from './Icons'
 import { Logo } from './Logo'
 
 /**
@@ -11,6 +11,7 @@ export function RoomHud() {
   const playerCount = useGameStore(
     (state) => Object.keys(state.players).length
   )
+  const selfRoom = useGameStore((state) => state.selfRoom)
   const zone = useGameStore((state) => state.selfZone)
   const connected = useSocketConnected()
 
@@ -33,6 +34,11 @@ export function RoomHud() {
           <span className="inline-flex items-center gap-1.5 rounded-md bg-stone-900/[0.06] px-2 py-1 text-[10px] text-stone-600">
             <UsersIcon className="h-3 w-3 text-amber-600" />
             {playerCount} online
+          </span>
+
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-stone-900/[0.06] px-2 py-1 text-[10px] text-stone-600">
+            <RoomIcon className="h-3 w-3 shrink-0 text-amber-600" />
+            <span className="truncate">Sala: {selfRoom}</span>
           </span>
 
           {zone ? (

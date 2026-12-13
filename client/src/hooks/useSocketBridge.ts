@@ -87,6 +87,7 @@ export function useSocketBridge() {
       if (store.status === 'online' && store.selfName) {
         socket.emit('player:join', {
           name: store.selfName,
+          room: store.selfRoom,
           gender: store.selfGender,
           micOn: store.micOn,
           camOn: store.camOn,

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { ChatMessage, Connection, Gender, PlayerState, Zone } from './types'
 import { teleportLocal } from './game/localState'
+import { DEFAULT_ROOM, normalizeRoomName } from './game/world'
 
 /**
  * ============================================================================
@@ -19,6 +20,7 @@ import { teleportLocal } from './game/localState'
 export type GameStatus = 'idle' | 'joining' | 'online'
 
 const GENDER_KEY = 'echocav:gender'
+const ROOM_KEY = 'echocav:room'
 
 /** Lê o gênero salvo da última visita (padrão: masculino). */
 function readStoredGender(): Gender {
@@ -31,12 +33,34 @@ function readStoredGender(): Gender {
   }
 }
 
+/** Lê a sala usada na última visita (padrão: "Principal"). */
+function readStoredRoom(): string {
+  if (typeof localStorage === 'undefined') return DEFAULT_ROOM
+  try {
+    return normalizeRoomName(localStorage.getItem(ROOM_KEY) ?? '')
+  } catch {
+    return DEFAULT_ROOM
+  }
+}
+
+/** Salva uma preferência simples sem quebrar quando o storage está bloqueado. */
+function persistPreference(key: string, value: string) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* modo privado: a preferência vale só para esta sessão */
+  }
+}
+
 interface GameStore {
   status: GameStatus
   /** ID de socket do jogador local (definido pelo servidor). */
   selfId: string | null
   /** Nome digitado na tela inicial. */
   selfName: string
+  /** Sala digitada na tela inicial (quem usar o mesmo nome entra junto). */
+  selfRoom: string
   /** Aparência escolhida na tela inicial (masculino/feminino). */
   selfGender: Gender
   /** Todos os jogadores, indexados por id. Inclui o próprio jogador. */
@@ -58,6 +82,7 @@ interface GameStore {
   // ---- ações -------------------------------------------------------------
   setStatus: (status: GameStatus) => void
   setSelfName: (name: string) => void
+  setSelfRoom: (room: string) => void
   setSelfGender: (gender: Gender) => void
   setError: (error: string | null) => void
   enterRoom: (self: PlayerState, players: PlayerState[]) => void
@@ -90,6 +115,7 @@ export const useGameStore = create<GameStore>((set) => ({
   status: 'idle',
   selfId: null,
   selfName: '',
+  selfRoom: readStoredRoom(),
   selfGender: readStoredGender(),
   players: {},
   messages: [],
@@ -104,15 +130,14 @@ export const useGameStore = create<GameStore>((set) => ({
 
   setStatus: (status) => set({ status }),
   setSelfName: (selfName) => set({ selfName }),
+  setSelfRoom: (room) => {
+    const selfRoom = normalizeRoomName(room)
+    persistPreference(ROOM_KEY, selfRoom)
+    set({ selfRoom })
+  },
   setSelfGender: (selfGender) => {
     // Guarda a preferência para a próxima visita (nome não é persistido).
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(GENDER_KEY, selfGender)
-      } catch {
-        /* modo privado: a preferência vale só para esta sessão */
-      }
-    }
+    persistPreference(GENDER_KEY, selfGender)
     set({ selfGender })
   },
   setError: (error) => set({ error }),
@@ -130,9 +155,13 @@ export const useGameStore = create<GameStore>((set) => ({
           ? self.gender
           : state.selfGender
 
+      // Sala confirmada pelo servidor; fallback local para servidor antigo.
+      const room = self.room ? normalizeRoomName(self.room) : state.selfRoom
+
       const normalizedSelf: PlayerState = {
         ...self,
         name: self.name || state.selfName,
+        room,
         gender,
       }
 
@@ -146,6 +175,7 @@ export const useGameStore = create<GameStore>((set) => ({
         status: 'online',
         selfId: normalizedSelf.id,
         selfName: normalizedSelf.name,
+        selfRoom: room,
         selfGender: gender,
         players: toRecord(players.map((p) => (p.id === self.id ? normalizedSelf : p))),
         // Entrada nova (não reconexão): limpa o histórico da sessão anterior,
@@ -283,7 +313,7 @@ export const useGameStore = create<GameStore>((set) => ({
   /**
    * Volta para a tela de login. A saída do canvas desmonta o `GameView`, e o
    * `useWebRTC` fecha as conexões e para as faixas locais no cleanup.
-   * Nome, gênero e preferências de mic/câmera são mantidos para a próxima
+   * Nome, sala, gênero e preferências de mic/câmera são mantidos para a próxima
    * entrada; o estado da sala (jogadores, chat, conexões) é limpo.
    */
   leaveRoom: () =>

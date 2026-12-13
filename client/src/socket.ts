@@ -56,6 +56,7 @@ export function joinRoom(name: string) {
       'player:join',
       {
         name,
+        room: current.selfRoom,
         gender: current.selfGender,
         micOn: current.micOn,
         camOn: current.camOn,

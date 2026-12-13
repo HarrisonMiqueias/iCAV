@@ -6,8 +6,9 @@
  *   1. Subir um servidor HTTP (Express) apenas para health-check/boas-vindas.
  *   2. Anexar o Socket.io ao mesmo servidor HTTP (mesma porta).
  *   3. Manter em memória a lista de jogadores conectados (posição, rotação,
- *      nome, cor, estado de mic/câmera).
- *   4. Repassar eventos de movimento, mídia e chat para todos os clientes.
+ *      nome, cor, estado de mic/câmera) e a sala de cada um.
+ *   4. Repassar eventos de movimento, mídia e chat apenas para a sala do
+ *      jogador (mesmo espaço 3D, mas instâncias independentes).
  *
  *  Observação importante para o MVP:
  *   - O estado fica em memória (Map). Se o processo cair, todos os jogadores
@@ -35,6 +36,12 @@ const FLOOR_HALF = 20
 
 /** Nome máximo aceito (mesma regra do client). */
 const MAX_NAME_LENGTH = 18
+
+/** Nome de sala máximo aceito (mesma regra do client). */
+const MAX_ROOM_LENGTH = 24
+
+/** Sala usada quando o cliente não envia nada (ou envia vazio). */
+const DEFAULT_ROOM = 'Principal'
 
 /** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
 const CHAT_COOLDOWN_MS = 350
@@ -71,6 +78,8 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {string} name
  * @property {string} color
  * @property {'male'|'female'} gender
+ * @property {string} room
+ * @property {string} roomKey
  * @property {number} x
  * @property {number} z
  * @property {number} rotation
@@ -109,20 +118,47 @@ function sanitizeName(rawName) {
   return cleaned || 'Visitante'
 }
 
-/** Escolhe a primeira cor ainda não usada; se todas estiverem em uso, sorteia. */
-function pickColor() {
-  const used = new Set([...players.values()].map((p) => p.color))
+/**
+ * Normaliza o nome da sala: mesmo tratamento do nome (sem controles/espaços
+ * extras) e fallback "Principal" quando vazio.
+ */
+function sanitizeRoom(rawRoom) {
+  const cleaned = String(rawRoom ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_ROOM_LENGTH)
+
+  return cleaned || DEFAULT_ROOM
+}
+
+/**
+ * Chave interna da sala (usada no Socket.io e na comparação). Minúscula para
+ * que "Sala 1", "sala 1" e " SALA  1 " caiam no mesmo escritório.
+ */
+function roomKey(room) {
+  return room.toLowerCase()
+}
+
+/** Jogadores de uma sala (a lista global inclui todas as salas). */
+function playersInRoom(key) {
+  return [...players.values()].filter((p) => p.roomKey === key)
+}
+
+/** Escolhe a primeira cor ainda não usada na sala; se todas estiverem em uso, sorteia. */
+function pickColor(key) {
+  const used = new Set(playersInRoom(key).map((p) => p.color))
   const free = PLAYER_COLORS.find((color) => !used.has(color))
   if (free) return free
   return PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)]
 }
 
 /**
- * Escolhe o ponto de spawn mais distante dos jogadores já presentes.
+ * Escolhe o ponto de spawn mais distante dos jogadores já presentes na sala.
  * Assim evitamos que todo mundo nasça praticamente no mesmo lugar.
  */
-function pickSpawn() {
-  const alive = [...players.values()]
+function pickSpawn(key) {
+  const alive = playersInRoom(key)
   let best = SPAWN_POINTS[0]
   let bestScore = -Infinity
 
@@ -169,12 +205,17 @@ app.get('/', (_req, res) => {
     name: 'EchoCAV server',
     status: 'online',
     players: players.size,
+    rooms: new Set([...players.values()].map((p) => p.roomKey)).size,
     uptime: Math.round(process.uptime()),
   })
 })
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, players: players.size })
+  res.json({
+    ok: true,
+    players: players.size,
+    rooms: new Set([...players.values()].map((p) => p.roomKey)).size,
+  })
 })
 
 const httpServer = http.createServer(app)
@@ -201,25 +242,35 @@ io.on('connection', (socket) => {
   // O jogador só existe no estado do servidor após esse evento.
   // -------------------------------------------------------------------------
   socket.on('player:join', (payload, ack) => {
+    const room = sanitizeRoom(payload?.room)
+    const key = roomKey(room)
+
     // Evita "join" duplicado (reconexão/reload) recriando o jogador.
     const existing = players.get(socket.id)
     if (existing) {
-      // Reenvia o estado completo para o cliente que pediu join de novo.
-      socket.emit('init', {
-        self: existing,
-        players: [...players.values()],
-      })
-      if (typeof ack === 'function') {
-        ack({ ok: true, selfId: socket.id, alreadyJoined: true })
+      if (existing.roomKey === key) {
+        // Mesma sala: só reenvia o estado completo para quem pediu de novo.
+        socket.emit('init', {
+          self: existing,
+          players: playersInRoom(key),
+        })
+        if (typeof ack === 'function') {
+          ack({ ok: true, selfId: socket.id, alreadyJoined: true })
+        }
+        return
       }
-      return
+
+      // Sala diferente: sai da sala antiga (avisando quem ficou) e recria o
+      // jogador na nova. Na prática só acontece se o cliente trocar de sala
+      // sem passar pelo botão "Sair".
+      removeCurrentPlayer('switch-room')
     }
 
     const name = sanitizeName(payload?.name)
     // Aparência do avatar. Qualquer valor desconhecido cai em "male", o que
     // também mantém compatibilidade com clientes antigos (que não enviam nada).
     const gender = payload?.gender === 'female' ? 'female' : 'male'
-    const spawn = pickSpawn()
+    const spawn = pickSpawn(key)
 
     // Reconexão: o cliente pode enviar a posição onde estava para não
     // "teleportar" para um spawn aleatório após uma queda breve de rede.
@@ -233,8 +284,10 @@ io.on('connection', (socket) => {
     const player = {
       id: socket.id,
       name,
-      color: pickColor(),
+      color: pickColor(key),
       gender,
+      room,
+      roomKey: key,
       x: canResume
         ? clamp(Number(resume.x), -FLOOR_HALF, FLOOR_HALF)
         : spawn.x,
@@ -253,25 +306,31 @@ io.on('connection', (socket) => {
     }
 
     players.set(socket.id, player)
+    // Entra na "room" do Socket.io: daqui pra frente os eventos da sala usam
+    // `io.to(key)` (todos) e `socket.to(key)` (todos menos o próprio).
+    socket.join(key)
 
-    // 1) Para quem acabou de entrar: o "self" + a lista completa de jogadores.
+    // 1) Para quem acabou de entrar: o "self" + a lista da MESMA sala.
     socket.emit('init', {
       self: player,
-      players: [...players.values()],
+      players: playersInRoom(key),
     })
 
-    // 2) Para os demais: apenas o novo jogador.
-    socket.broadcast.emit('player:joined', { player })
+    // 2) Para os demais da sala: apenas o novo jogador.
+    socket.to(key).emit('player:joined', { player })
 
-    // 3) Mensagem de sistema no chat para todo mundo.
-    io.emit('chat:message', systemMessage(`${player.name} entrou na sala`))
+    // 3) Mensagem de sistema no chat para todos da sala.
+    io.to(key).emit(
+      'chat:message',
+      systemMessage(`${player.name} entrou na sala`)
+    )
 
     if (typeof ack === 'function') {
       ack({ ok: true, selfId: player.id })
     }
 
     console.log(
-      `[join] ${player.name} (${player.id}) | jogadores: ${players.size}`
+      `[join] ${player.name} (${player.id}) | sala="${room}" | jogadores na sala: ${playersInRoom(key).length}`
     )
   })
 
@@ -287,7 +346,7 @@ io.on('connection', (socket) => {
     player.z = clamp(safeNumber(data?.z, player.z), -FLOOR_HALF, FLOOR_HALF)
     player.rotation = safeNumber(data?.rotation, player.rotation)
 
-    socket.broadcast.emit('player:moved', {
+    socket.to(player.roomKey).emit('player:moved', {
       id: player.id,
       x: player.x,
       z: player.z,
@@ -308,7 +367,7 @@ io.on('connection', (socket) => {
     player.camOn = Boolean(data?.camOn)
     player.screenOn = Boolean(data?.screenOn)
 
-    socket.broadcast.emit('player:media', {
+    socket.to(player.roomKey).emit('player:media', {
       id: player.id,
       micOn: player.micOn,
       camOn: player.camOn,
@@ -331,7 +390,8 @@ io.on('connection', (socket) => {
     if (!targetId || targetId === socket.id) return
 
     const target = players.get(targetId)
-    if (!target || !target.micOn) return
+    // Só dá para silenciar quem está na mesma sala.
+    if (!target || target.roomKey !== player.roomKey || !target.micOn) return
 
     // Anti-spam: no máximo um mute a cada 400 ms por jogador.
     const now = Date.now()
@@ -340,8 +400,8 @@ io.on('connection', (socket) => {
 
     target.micOn = false
 
-    // Todos (inclusive quem pediu) atualizam o ícone de microfone do alvo.
-    io.emit('player:media', {
+    // Toda a sala (inclusive quem pediu) atualiza o ícone de microfone do alvo.
+    io.to(player.roomKey).emit('player:media', {
       id: target.id,
       micOn: target.micOn,
       camOn: target.camOn,
@@ -352,7 +412,7 @@ io.on('connection', (socket) => {
     io.to(target.id).emit('player:force-mute', { by: player.name })
 
     // Deixa claro no chat por que o microfone do jogador desligou.
-    io.emit(
+    io.to(player.roomKey).emit(
       'chat:message',
       systemMessage(
         `${player.name} silenciou o microfone de ${target.name}`
@@ -372,7 +432,9 @@ io.on('connection', (socket) => {
 
     const targetId = typeof payload?.to === 'string' ? payload.to : ''
     if (!targetId || targetId === socket.id) return
-    if (!players.has(targetId)) return // jogador já saiu
+    const target = players.get(targetId)
+    // Jogador já saiu ou está em outra sala: não faz sentido sinalizar.
+    if (!target || target.roomKey !== player.roomKey) return
 
     const data = payload?.data
     if (!data || typeof data !== 'object') return
@@ -404,7 +466,7 @@ io.on('connection', (socket) => {
 
     if (!text) return
 
-    io.emit('chat:message', {
+    io.to(player.roomKey).emit('chat:message', {
       id: randomUUID(),
       playerId: player.id,
       name: player.name,
@@ -425,12 +487,17 @@ io.on('connection', (socket) => {
     if (!player) return
 
     players.delete(socket.id)
+    socket.leave(player.roomKey)
 
-    io.emit('player:left', { id: player.id })
-    io.emit('chat:message', systemMessage(`${player.name} saiu da sala`))
+    // Só quem estava na mesma sala precisa ver a saída.
+    io.to(player.roomKey).emit('player:left', { id: player.id })
+    io.to(player.roomKey).emit(
+      'chat:message',
+      systemMessage(`${player.name} saiu da sala`)
+    )
 
     console.log(
-      `[leave] ${player.name} (${player.id}) motivos=${reason} | jogadores: ${players.size}`
+      `[leave] ${player.name} (${player.id}) motivos=${reason} | sala="${player.room}" | jogadores na sala: ${playersInRoom(player.roomKey).length}`
     )
   }
 
