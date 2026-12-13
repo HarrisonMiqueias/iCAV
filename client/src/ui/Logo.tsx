@@ -2,14 +2,18 @@ interface LogoProps {
   className?: string
 }
 
-/** Marca do EchoCAV (quadrado com gradiente + "E"). */
+/**
+ * Marca do EchoCAV: mesinha isométrica com notebook, a mesma arte do favicon.
+ * O arquivo fica em `public/favicon.svg` para ser compartilhado com a aba do
+ * navegador (uma única fonte de verdade para a identidade visual).
+ */
 export function Logo({ className = 'h-10 w-10' }: LogoProps) {
   return (
-    <div
-      className={`relative grid shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 via-orange-400 to-rose-400 shadow-lg shadow-amber-500/30 ${className}`}
-    >
-      <span className="text-lg font-black leading-none text-white">E</span>
-      <span className="absolute inset-0 rounded-xl ring-1 ring-inset ring-white/30" />
-    </div>
+    <img
+      src="/favicon.svg"
+      alt=""
+      draggable={false}
+      className={`shrink-0 select-none drop-shadow-[0_6px_12px_rgba(245,158,11,0.35)] ${className}`}
+    />
   )
 }
