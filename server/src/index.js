@@ -46,6 +46,13 @@ const DEFAULT_ROOM = 'Principal'
 /** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
 const CHAT_COOLDOWN_MS = 350
 
+/**
+ * Carência entre a queda do socket e o anúncio de saída no chat. Se a página
+ * reconectar nesse intervalo, o assento é retomado sem mensagens (evita que
+ * uma rede instável encha o chat de "entrou/saiu").
+ */
+const DISCONNECT_GRACE_MS = 8_000
+
 /** Paleta usada para diferenciar os avatares (tons quentes e suaves). */
 const PLAYER_COLORS = [
   '#e0785f', // terracota
@@ -80,6 +87,7 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {'male'|'female'} gender
  * @property {string} room
  * @property {string} roomKey
+ * @property {string} clientId
  * @property {number} x
  * @property {number} z
  * @property {number} rotation
@@ -91,6 +99,9 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
 
 /** @type {Map<string, Player>} */
 const players = new Map()
+
+/** Saídas agendadas: id do socket antigo -> timer da carência. */
+const pendingLeaves = new Map()
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -143,6 +154,45 @@ function roomKey(room) {
 /** Jogadores de uma sala (a lista global inclui todas as salas). */
 function playersInRoom(key) {
   return [...players.values()].filter((p) => p.roomKey === key)
+}
+
+/**
+ * Versão pública do jogador (sem campos internos de controle). É o que
+ * trafega pelo Socket.io e o que o client guarda no store.
+ */
+function publicPlayer(player) {
+  return {
+    id: player.id,
+    name: player.name,
+    color: player.color,
+    gender: player.gender,
+    room: player.room,
+    x: player.x,
+    z: player.z,
+    rotation: player.rotation,
+    micOn: player.micOn,
+    camOn: player.camOn,
+    screenOn: player.screenOn,
+  }
+}
+
+/** Id efêmero da página, usado para retomar o assento após uma reconexão. */
+function sanitizeClientId(raw) {
+  if (typeof raw !== 'string') return ''
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+}
+
+/**
+ * Procura o assento anterior desta mesma página (mesmo `clientId` e sala).
+ * O id vive na memória do client: existe apenas quando a página continua
+ * aberta e o socket apenas reconectou, nunca entre abas diferentes.
+ */
+function findResumablePlayer(clientId, key) {
+  if (!clientId) return null
+  for (const player of players.values()) {
+    if (player.clientId === clientId && player.roomKey === key) return player
+  }
+  return null
 }
 
 /** Escolhe a primeira cor ainda não usada na sala; se todas estiverem em uso, sorteia. */
@@ -228,10 +278,62 @@ const io = new Server(httpServer, {
     origin: '*',
     methods: ['GET', 'POST'],
   },
-  // Ping/pong para detectar conexões mortas mais rápido.
-  pingInterval: 10_000,
-  pingTimeout: 8_000,
+  // Heartbeat tolerante. Timeouts curtos derrubam conexões vivas em redes
+  // móveis/instáveis e disparam reconexões em cascata; 25s/20s são os padrões
+  // do Socket.io e reduzem esses falsos positivos.
+  pingInterval: 25_000,
+  pingTimeout: 20_000,
 })
+
+// ---------------------------------------------------------------------------
+// Presença: saída com carência
+// ---------------------------------------------------------------------------
+
+/** Cancela uma saída agendada (o jogador reconectou a tempo). */
+function cancelScheduledLeave(id) {
+  const timer = pendingLeaves.get(id)
+  if (!timer) return
+  clearTimeout(timer)
+  pendingLeaves.delete(id)
+}
+
+/** Remove o jogador agora e avisa a sala (saída explícita ou carência vencida). */
+function removePlayerNow(id, reason) {
+  const player = players.get(id)
+  if (!player) return
+
+  cancelScheduledLeave(id)
+  players.delete(id)
+
+  io.sockets.sockets.get(id)?.leave(player.roomKey)
+
+  // Só quem estava na mesma sala precisa ver a saída.
+  io.to(player.roomKey).emit('player:left', { id: player.id })
+  io.to(player.roomKey).emit(
+    'chat:message',
+    systemMessage(`${player.name} saiu da sala`)
+  )
+
+  console.log(
+    `[leave] ${player.name} (${player.id}) motivos=${reason} | sala="${player.room}" | jogadores na sala: ${playersInRoom(player.roomKey).length}`
+  )
+}
+
+/**
+ * Agenda a saída após uma queda de socket. Durante a carência o jogador
+ * continua na sala (avatar congelado); se reconectar, o assento é retomado e
+ * nada é anunciado no chat.
+ */
+function scheduleLeave(id, reason) {
+  if (pendingLeaves.has(id)) return
+
+  const timer = setTimeout(() => {
+    pendingLeaves.delete(id)
+    removePlayerNow(id, reason)
+  }, DISCONNECT_GRACE_MS)
+
+  pendingLeaves.set(id, timer)
+}
 
 io.on('connection', (socket) => {
   // Avisa o cliente qual é o ID de socket dele (útil para depuração).
@@ -244,15 +346,17 @@ io.on('connection', (socket) => {
   socket.on('player:join', (payload, ack) => {
     const room = sanitizeRoom(payload?.room)
     const key = roomKey(room)
+    const clientId = sanitizeClientId(payload?.clientId)
 
-    // Evita "join" duplicado (reconexão/reload) recriando o jogador.
+    // Evita "join" duplicado do mesmo socket (ex.: pedido repetido).
     const existing = players.get(socket.id)
     if (existing) {
       if (existing.roomKey === key) {
-        // Mesma sala: só reenvia o estado completo para quem pediu de novo.
+        existing.clientId = clientId || existing.clientId
+        // Reenvia o estado completo e a lista da MESMA sala.
         socket.emit('init', {
-          self: existing,
-          players: playersInRoom(key),
+          self: publicPlayer(existing),
+          players: playersInRoom(key).map(publicPlayer),
         })
         if (typeof ack === 'function') {
           ack({ ok: true, selfId: socket.id, alreadyJoined: true })
@@ -263,7 +367,66 @@ io.on('connection', (socket) => {
       // Sala diferente: sai da sala antiga (avisando quem ficou) e recria o
       // jogador na nova. Na prática só acontece se o cliente trocar de sala
       // sem passar pelo botão "Sair".
-      removeCurrentPlayer('switch-room')
+      removePlayerNow(existing.id, 'switch-room')
+    }
+
+    // Reconexão da MESMA página (o clientId vive na memória do client):
+    // reaproveita o assento, mantém cor e posição e não anuncia nada no chat.
+    // É o que impede uma rede instável de encher o chat de "entrou/saiu".
+    const resumable = findResumablePlayer(clientId, key)
+    if (resumable) {
+      const previousId = resumable.id
+      cancelScheduledLeave(previousId)
+
+      players.delete(previousId)
+      resumable.id = socket.id
+      resumable.clientId = clientId
+      resumable.name = sanitizeName(payload?.name)
+
+      if (payload?.gender === 'female' || payload?.gender === 'male') {
+        resumable.gender = payload.gender
+      }
+
+      // O cliente envia a posição atual para não "teleportar" no retorno.
+      const resume = payload?.resume
+      if (
+        resume != null &&
+        Number.isFinite(Number(resume.x)) &&
+        Number.isFinite(Number(resume.z))
+      ) {
+        resumable.x = clamp(Number(resume.x), -FLOOR_HALF, FLOOR_HALF)
+        resumable.z = clamp(Number(resume.z), -FLOOR_HALF, FLOOR_HALF)
+        resumable.rotation = safeNumber(resume.rotation, resumable.rotation)
+      }
+
+      if (typeof payload?.micOn === 'boolean') resumable.micOn = payload.micOn
+      if (typeof payload?.camOn === 'boolean') resumable.camOn = payload.camOn
+      if (typeof payload?.screenOn === 'boolean') {
+        resumable.screenOn = payload.screenOn
+      }
+
+      players.set(socket.id, resumable)
+      socket.join(key)
+
+      socket.emit('init', {
+        self: publicPlayer(resumable),
+        players: playersInRoom(key).map(publicPlayer),
+      })
+
+      // Os demais trocam o id antigo pelo novo, sem mensagens de sistema.
+      socket.to(key).emit('player:rejoined', {
+        previousId,
+        player: publicPlayer(resumable),
+      })
+
+      if (typeof ack === 'function') {
+        ack({ ok: true, selfId: resumable.id, resumed: true })
+      }
+
+      console.log(
+        `[resume] ${resumable.name} (${previousId} -> ${resumable.id}) | sala="${resumable.room}"`
+      )
+      return
     }
 
     const name = sanitizeName(payload?.name)
@@ -288,6 +451,7 @@ io.on('connection', (socket) => {
       gender,
       room,
       roomKey: key,
+      clientId,
       x: canResume
         ? clamp(Number(resume.x), -FLOOR_HALF, FLOOR_HALF)
         : spawn.x,
@@ -312,12 +476,12 @@ io.on('connection', (socket) => {
 
     // 1) Para quem acabou de entrar: o "self" + a lista da MESMA sala.
     socket.emit('init', {
-      self: player,
-      players: playersInRoom(key),
+      self: publicPlayer(player),
+      players: playersInRoom(key).map(publicPlayer),
     })
 
     // 2) Para os demais da sala: apenas o novo jogador.
-    socket.to(key).emit('player:joined', { player })
+    socket.to(key).emit('player:joined', { player: publicPlayer(player) })
 
     // 3) Mensagem de sistema no chat para todos da sala.
     io.to(key).emit(
@@ -479,31 +643,15 @@ io.on('connection', (socket) => {
   // -------------------------------------------------------------------------
   // SAIR / DESCONECTAR
   // `player:leave` é o botão "Sair": o jogador volta para a tela de login sem
-  // fechar o socket, então pode entrar de novo imediatamente. O mesmo
-  // procedimento roda no disconnect (aba fechada, queda de rede etc.).
+  // fechar o socket e a saída é anunciada na hora. No disconnect (aba fechada,
+  // queda de rede etc.) esperamos a carência: se a página reconectar, o
+  // assento é retomado e o chat não recebe "saiu/entrou" repetidos.
   // -------------------------------------------------------------------------
-  const removeCurrentPlayer = (reason) => {
-    const player = players.get(socket.id)
-    if (!player) return
+  socket.on('player:leave', () => removePlayerNow(socket.id, 'leave'))
 
-    players.delete(socket.id)
-    socket.leave(player.roomKey)
-
-    // Só quem estava na mesma sala precisa ver a saída.
-    io.to(player.roomKey).emit('player:left', { id: player.id })
-    io.to(player.roomKey).emit(
-      'chat:message',
-      systemMessage(`${player.name} saiu da sala`)
-    )
-
-    console.log(
-      `[leave] ${player.name} (${player.id}) motivos=${reason} | sala="${player.room}" | jogadores na sala: ${playersInRoom(player.roomKey).length}`
-    )
-  }
-
-  socket.on('player:leave', () => removeCurrentPlayer('leave'))
-
-  socket.on('disconnect', (reason) => removeCurrentPlayer(reason))
+  socket.on('disconnect', (reason) => {
+    if (players.has(socket.id)) scheduleLeave(socket.id, reason)
+  })
 })
 
 // ---------------------------------------------------------------------------

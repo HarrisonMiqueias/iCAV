@@ -94,6 +94,8 @@ interface GameStore {
     screenOn: boolean
   ) => void
   addPlayer: (player: PlayerState) => void
+  /** Troca o id de um jogador que reconectou, sem tratar como saída/entrada. */
+  replacePlayer: (previousId: string, player: PlayerState) => void
   removePlayer: (id: string) => void
   addMessage: (message: ChatMessage) => void
   setConnections: (connections: Connection[]) => void
@@ -235,6 +237,19 @@ export const useGameStore = create<GameStore>((set) => ({
     set((state) => ({
       players: { ...state.players, [player.id]: player },
     })),
+
+  replacePlayer: (previousId, player) =>
+    set((state) => {
+      const players = { ...state.players }
+      delete players[previousId]
+      players[player.id] = player
+
+      return {
+        players,
+        // A conexão de proximidade antiga fica inválida; o hook recalcula.
+        connections: state.connections.filter((c) => c.id !== previousId),
+      }
+    }),
 
   removePlayer: (id) =>
     set((state) => {

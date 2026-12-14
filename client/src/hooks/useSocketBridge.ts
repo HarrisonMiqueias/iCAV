@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { localState } from '../game/localState'
 import { setMicEnabled } from '../media/webrtc'
-import { socket, SERVER_URL } from '../socket'
+import { CLIENT_ID, socket, SERVER_URL } from '../socket'
 import { useGameStore } from '../store'
 import type { ChatMessage, PlayerState } from '../types'
 
@@ -28,6 +28,20 @@ export function useSocketBridge() {
 
     const onPlayerJoined = (payload: { player: PlayerState }) => {
       if (payload?.player) useGameStore.getState().addPlayer(payload.player)
+    }
+
+    /**
+     * O mesmo jogador reconectou e o servidor manteve o assento, só trocando
+     * o id do socket. A troca é atômica para não piscar na cena nem no chat.
+     */
+    const onPlayerRejoined = (payload: {
+      previousId?: string
+      player?: PlayerState
+    }) => {
+      if (!payload?.previousId || !payload?.player) return
+      useGameStore
+        .getState()
+        .replacePlayer(payload.previousId, payload.player)
     }
 
     const onPlayerMoved = (payload: {
@@ -88,6 +102,7 @@ export function useSocketBridge() {
         socket.emit('player:join', {
           name: store.selfName,
           room: store.selfRoom,
+          clientId: CLIENT_ID,
           gender: store.selfGender,
           micOn: store.micOn,
           camOn: store.camOn,
@@ -116,6 +131,7 @@ export function useSocketBridge() {
 
     socket.on('init', onInit)
     socket.on('player:joined', onPlayerJoined)
+    socket.on('player:rejoined', onPlayerRejoined)
     socket.on('player:moved', onPlayerMoved)
     socket.on('player:media', onPlayerMedia)
     socket.on('player:force-mute', onForcedMute)
@@ -129,6 +145,7 @@ export function useSocketBridge() {
     return () => {
       socket.off('init', onInit)
       socket.off('player:joined', onPlayerJoined)
+      socket.off('player:rejoined', onPlayerRejoined)
       socket.off('player:moved', onPlayerMoved)
       socket.off('player:media', onPlayerMedia)
       socket.off('player:force-mute', onForcedMute)

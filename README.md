@@ -144,9 +144,15 @@ chat e sinalização apenas para os sockets que entraram com o mesmo nome de
 sala (normalizado). Jogadores de salas diferentes nunca se veem nem se ouvem,
 mesmo compartilhando o mesmo espaço 3D.
 
+Quedas rápidas de rede **não lotam o chat**: o servidor segura a saída por
+8 segundos e o cliente envia um `clientId` efêmero da página. Se o socket
+reconectar nesse intervalo, o jogador retoma o assento, a cor e a posição, e
+nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
+(ação intencional).
+
 | Evento (cliente → servidor) | Descrição |
 | --- | --- |
-| `player:join` `{ name, room, gender, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init` só com os jogadores daquela sala. |
+| `player:join` `{ name, room, clientId, gender, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init` só com os jogadores daquela sala. |
 | `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais da sala. |
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
 | `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **da mesma sala** para todos. |
@@ -158,6 +164,7 @@ mesmo compartilhando o mesmo espaço 3D.
 | `session` `{ id }` | ID do socket (debug). |
 | `init` `{ self, players }` | Estado completo ao entrar/reconectar (somente a própria sala). |
 | `player:joined` `{ player }` | Novo jogador na mesma sala. |
+| `player:rejoined` `{ previousId, player }` | O mesmo jogador reconectou; só o id do socket mudou (sem mensagem no chat). |
 | `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador da sala. |
 | `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela na sala. |
 | `player:force-mute` `{ by }` | Só para o alvo: desligue sua faixa de áudio (alguém silenciou seu mic). |
