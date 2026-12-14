@@ -135,9 +135,15 @@ EchoCAV/
 
 ## 4. Como o multiplayer funciona
 
+Quedas rápidas de rede **não lotam o chat**: o servidor segura a saída por
+10 segundos e o cliente envia um `clientId` efêmero da página. Se o socket
+reconectar nesse intervalo, o jogador retoma o assento, a cor e a posição, e
+nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
+(ação intencional).
+
 | Evento (cliente → servidor) | Descrição |
 | --- | --- |
-| `player:join` `{ name, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
+| `player:join` `{ name, clientId, gender, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
 | `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
 | `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **para todos**. |
@@ -149,6 +155,7 @@ EchoCAV/
 | `session` `{ id }` | ID do socket (debug). |
 | `init` `{ self, players }` | Estado completo ao entrar/reconectar. |
 | `player:joined` `{ player }` | Novo jogador. |
+| `player:rejoined` `{ previousId, player }` | O mesmo jogador reconectou; só o id do socket mudou (sem mensagem no chat). |
 | `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |
 | `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela. |
 | `player:force-mute` `{ by }` | Só para o alvo: desligue sua faixa de áudio (alguém silenciou seu mic). |
