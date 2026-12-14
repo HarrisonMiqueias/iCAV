@@ -187,7 +187,6 @@ export function BottomBar() {
     state.selfId ? state.players[state.selfId] : undefined
   )
   const selfName = useGameStore((state) => state.selfName)
-  const selfRoom = useGameStore((state) => state.selfRoom)
   const micOn = useGameStore((state) => state.micOn)
   const camOn = useGameStore((state) => state.camOn)
   const screenOn = useGameStore((state) => state.screenOn)
@@ -209,7 +208,6 @@ export function BottomBar() {
 
   const color = self?.color ?? '#5b8fc9'
   const displayName = self?.name || selfName || 'Você'
-  const roomName = self?.room || selfRoom
 
   const handleToggleMic = () => {
     // Liga/desliga a faixa real do microfone e sincroniza o estado na sala.
@@ -248,19 +246,13 @@ export function BottomBar() {
           >
             {displayName.charAt(0).toUpperCase()}
           </span>
-          <div className="hidden min-w-0 max-w-[9rem] sm:block">
+          <div className="hidden max-w-[7rem] sm:block">
             <p className="truncate text-xs font-semibold text-stone-900">
               {displayName}
             </p>
-            <p className="flex min-w-0 items-center gap-1 text-[9px] text-emerald-600">
-              <span className="h-1 w-1 shrink-0 rounded-full bg-emerald-500" />
-              <span className="shrink-0">online</span>
-              <span
-                className="truncate text-stone-500"
-                title={`Sala: ${roomName}`}
-              >
-                · {roomName}
-              </span>
+            <p className="flex items-center gap-1 text-[9px] text-emerald-600">
+              <span className="h-1 w-1 rounded-full bg-emerald-500" />
+              online
             </p>
           </div>
         </div>

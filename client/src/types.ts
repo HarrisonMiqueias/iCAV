@@ -10,8 +10,6 @@ export interface PlayerState {
   id: string
   name: string
   color: string
-  /** Sala (escritório) em que o jogador está. Quem está em outra não aparece. */
-  room: string
   /** Aparência do avatar (masculino/feminino). */
   gender: Gender
   /** Posição no eixo X do mundo (o piso vai de -20 a +20). */

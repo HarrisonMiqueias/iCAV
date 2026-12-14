@@ -27,19 +27,6 @@ const protocol =
 
 export const SERVER_URL = envUrl ?? `${protocol}//${host}:3001`
 
-/**
- * Identificador efêmero desta página. Vive apenas na memória:
- * - sobrevive às reconexões do Socket.io (a página continua aberta), o que
- *   permite ao servidor retomar o assento sem anunciar "saiu/entrou";
- * - um reload ou outra aba gera um id novo (não rouba o assento de ninguém).
- */
-export const CLIENT_ID = (() => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-})()
-
 export const socket = io(SERVER_URL, {
   autoConnect: false,
   reconnection: true,
@@ -69,8 +56,6 @@ export function joinRoom(name: string) {
       'player:join',
       {
         name,
-        room: current.selfRoom,
-        clientId: CLIENT_ID,
         gender: current.selfGender,
         micOn: current.micOn,
         camOn: current.camOn,

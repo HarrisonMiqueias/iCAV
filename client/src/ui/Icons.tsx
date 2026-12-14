@@ -175,17 +175,6 @@ export function PinIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
   )
 }
 
-export function RoomIcon({ className = 'h-4 w-4' }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M4 21V4.5A1.5 1.5 0 0 1 5.5 3h8A1.5 1.5 0 0 1 15 4.5V21" />
-      <path d="M15 9.5h3.5A1.5 1.5 0 0 1 20 11v10" />
-      <path d="M2.5 21h19" />
-      <path d="M7.5 7.5h4M7.5 11.5h4M7.5 15.5h4" />
-    </svg>
-  )
-}
-
 export function LogoutIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>

@@ -7,7 +7,6 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada. Na tela de entrada você escolhe o **personagem** (masculino/feminino), que muda cabelo e proporções do avatar — a escolha fica salva no navegador.
 - Movimento por **WASD/setas** e **clique no chão** (com deslize em paredes e rotação suave).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
-- **Salas independentes**: na tela de entrada você digita o nome da **sala**; quem usa o mesmo nome (sem diferenciar maiúsculas/espaços) cai no mesmo escritório, com jogadores, chat e áudio/vídeo isolados. Em branco, todos entram na sala **Principal**. A última sala usada fica salva no navegador.
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.
 - **Proximidade**: anel brilhante nos avatares e painel "Conectado com…" quando dois jogadores estão perto **ou** na mesma zona privada.
@@ -46,9 +45,6 @@ O Vite abre em `http://localhost:5173`.
 
 > Para testar o multiplayer, abra a mesma URL em duas abas (ou em outra
 > máquina da rede usando o IP do host). Cada aba digita um nome diferente.
-> Para separar grupos, use **nomes de sala diferentes** no campo **Sala**;
-> só quem digita o mesmo nome se vê. Deixar em branco entra na sala
-> **Principal**.
 >
 > **Permissões:** ao entrar, o navegador pede acesso ao microfone e à câmera.
 > Se você negar, o app continua funcionando com avatar e chat de texto.
@@ -139,38 +135,26 @@ EchoCAV/
 
 ## 4. Como o multiplayer funciona
 
-Todos os eventos abaixo são **por sala**: o servidor repassa movimento, mídia,
-chat e sinalização apenas para os sockets que entraram com o mesmo nome de
-sala (normalizado). Jogadores de salas diferentes nunca se veem nem se ouvem,
-mesmo compartilhando o mesmo espaço 3D.
-
-Quedas rápidas de rede **não lotam o chat**: o servidor segura a saída por
-8 segundos e o cliente envia um `clientId` efêmero da página. Se o socket
-reconectar nesse intervalo, o jogador retoma o assento, a cor e a posição, e
-nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
-(ação intencional).
-
 | Evento (cliente → servidor) | Descrição |
 | --- | --- |
-| `player:join` `{ name, room, clientId, gender, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init` só com os jogadores daquela sala. |
-| `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais da sala. |
+| `player:join` `{ name, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
+| `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
-| `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **da mesma sala** para todos. |
-| `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to` (mesma sala). |
-| `chat:message` `{ text }` | Servidor valida e repassa para todos da sala. |
+| `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **para todos**. |
+| `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
+| `chat:message` `{ text }` | Servidor valida e repassa para todos. |
 
 | Evento (servidor → cliente) | Descrição |
 | --- | --- |
 | `session` `{ id }` | ID do socket (debug). |
-| `init` `{ self, players }` | Estado completo ao entrar/reconectar (somente a própria sala). |
-| `player:joined` `{ player }` | Novo jogador na mesma sala. |
-| `player:rejoined` `{ previousId, player }` | O mesmo jogador reconectou; só o id do socket mudou (sem mensagem no chat). |
-| `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador da sala. |
-| `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela na sala. |
+| `init` `{ self, players }` | Estado completo ao entrar/reconectar. |
+| `player:joined` `{ player }` | Novo jogador. |
+| `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |
+| `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela. |
 | `player:force-mute` `{ by }` | Só para o alvo: desligue sua faixa de áudio (alguém silenciou seu mic). |
-| `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador da sala. |
-| `player:left` `{ id }` | Jogador saiu da sala. |
-| `chat:message` | Mensagem de chat (ou mensagem de sistema) da sala. |
+| `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador. |
+| `player:left` `{ id }` | Jogador saiu. |
+| `chat:message` | Mensagem de chat (ou mensagem de sistema). |
 
 ### Como o áudio/vídeo funciona
 
@@ -262,9 +246,7 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 
 ## 7. Limitações conhecidas (MVP)
 
-- Estado em memória no servidor: reiniciar o processo derruba todas as salas.
-- Salas são identificadas pelo nome digitado (sem senha): quem souber o nome
-  entra. Não há lista de salas ativas nem moderação.
+- Estado em memória no servidor: reiniciar o processo derruba a sala.
 - No plano free do Render o servidor hiberna após inatividade; a primeira
   conexão pode levar ~1 minuto (o app avisa e o Socket.io reconecta sozinho).
 - Sem autenticação, sem persistência e sem gravação.
@@ -292,7 +274,7 @@ sala. Por isso o Socket.io fica no Render.
 2. Quando o deploy terminar, anote a URL pública, por exemplo
    `https://echocav-server.onrender.com`.
 3. Confirme: abra `https://echocav-server.onrender.com/health` — deve
-   responder `{"ok":true,"players":0,"rooms":0}`.
+   responder `{"ok":true,"players":0}`.
 
 > O plano free hiberna após ~15 min sem acesso. A primeira conexão depois
 > disso pode levar ~1 minuto; a tela de entrada avisa e o Socket.io reconecta
