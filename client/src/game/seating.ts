@@ -258,6 +258,8 @@ export function standUp() {
  * Se estiver perto de mais de um assento, escolhe o mais próximo e livre.
  */
 export function toggleSeat() {
+  if (localState.knocked) return
+
   if (localState.seatId) {
     standUp()
     return

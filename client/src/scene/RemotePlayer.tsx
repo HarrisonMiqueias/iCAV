@@ -38,7 +38,8 @@ export function RemotePlayer({ id }: { id: string }) {
     if (!player || !groupRef.current) return
 
     const dt = Math.min(delta, 0.05)
-    const seat = findSeat(player.seatId)
+    const knocked = Boolean(player.knocked)
+    const seat = knocked ? null : findSeat(player.seatId)
 
     // Fator de interpolação: 1 - e^(-k*dt) → suave e estável.
     const smoothing = 1 - Math.exp(-11 * dt)
@@ -57,7 +58,7 @@ export function RemotePlayer({ id }: { id: string }) {
 
     // Velocidade percebida → animação de caminhada (sentado fica parado)
     if (dt > 0) {
-      speedRef.current = seat
+      speedRef.current = seat || knocked
         ? 0
         : Math.min(1, distance / dt / PLAYER_SPEED)
     }
@@ -95,8 +96,10 @@ export function RemotePlayer({ id }: { id: string }) {
         speedRef={speedRef}
         seed={id}
         gender={player.gender}
-        seated={Boolean(findSeat(player.seatId))}
+        seated={Boolean(findSeat(player.seatId)) && !player.knocked}
         waving={Boolean(player.waving)}
+        punching={Boolean(player.punching)}
+        knocked={Boolean(player.knocked)}
       />
       <NameTag
         name={player.name}

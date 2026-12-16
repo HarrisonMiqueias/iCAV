@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { triggerKnock, triggerPunch } from '../game/knock'
 import { localState } from '../game/localState'
 import { triggerWave } from '../game/wave'
 import { playCallSound } from '../media/callSound'
@@ -25,11 +26,24 @@ export function useSocketBridge() {
   useEffect(() => {
     const onInit = (payload: InitPayload) => {
       if (!payload?.self) return
-      useGameStore.getState().enterRoom(payload.self, payload.players ?? [])
+      const store = useGameStore.getState()
+      const players = payload.players ?? []
+      store.enterRoom(payload.self, players)
+      // Retoma quedas em andamento (ex.: quem entrou no meio dos 5 segundos).
+      for (const player of players) {
+        if ((player.knockedMs ?? 0) > 0) {
+          triggerKnock(player.id, player.knockedMs)
+        }
+      }
     }
 
     const onPlayerJoined = (payload: { player: PlayerState }) => {
-      if (payload?.player) useGameStore.getState().addPlayer(payload.player)
+      if (!payload?.player) return
+      const store = useGameStore.getState()
+      store.addPlayer(payload.player)
+      if ((payload.player.knockedMs ?? 0) > 0) {
+        triggerKnock(payload.player.id, payload.player.knockedMs)
+      }
     }
 
     /**
@@ -44,6 +58,9 @@ export function useSocketBridge() {
       useGameStore
         .getState()
         .replacePlayer(payload.previousId, payload.player)
+      if ((payload.player.knockedMs ?? 0) > 0) {
+        triggerKnock(payload.player.id, payload.player.knockedMs)
+      }
     }
 
     const onPlayerMoved = (payload: {
@@ -98,6 +115,19 @@ export function useSocketBridge() {
         name: payload.name,
         color: payload.color,
       })
+    }
+
+    const onPlayerKnocked = (payload: {
+      id: string
+      by?: string
+      durationMs?: number
+    }) => {
+      if (!payload?.id) return
+      triggerKnock(payload.id, payload.durationMs ?? 5000)
+      const selfId = useGameStore.getState().selfId
+      if (payload.by && payload.by !== selfId) {
+        triggerPunch(payload.by)
+      }
     }
 
     const onPlayerMedia = (payload: {
@@ -179,6 +209,7 @@ export function useSocketBridge() {
     socket.on('player:seated', onPlayerSeated)
     socket.on('player:waved', onPlayerWaved)
     socket.on('player:called', onPlayerCalled)
+    socket.on('player:knocked', onPlayerKnocked)
     socket.on('player:media', onPlayerMedia)
     socket.on('player:force-mute', onForcedMute)
     socket.on('player:left', onPlayerLeft)
@@ -196,6 +227,7 @@ export function useSocketBridge() {
       socket.off('player:seated', onPlayerSeated)
       socket.off('player:waved', onPlayerWaved)
       socket.off('player:called', onPlayerCalled)
+      socket.off('player:knocked', onPlayerKnocked)
       socket.off('player:media', onPlayerMedia)
       socket.off('player:force-mute', onForcedMute)
       socket.off('player:left', onPlayerLeft)

@@ -89,10 +89,17 @@ export function LocalPlayer({ id }: { id: string }) {
       inputZ -= rightDir.z
     }
 
-    const hasInput = inputX !== 0 || inputZ !== 0
+    // Caído: ignora teclado e clique até o tempo de levantar.
+    if (localState.knocked) {
+      inputX = 0
+      inputZ = 0
+      localState.target = null
+    }
+
+    const hasInput = !localState.knocked && (inputX !== 0 || inputZ !== 0)
 
     // Qualquer tentativa de andar (teclado ou duplo clique) levanta o jogador.
-    if (localState.seatId && (hasInput || localState.target)) {
+    if (!localState.knocked && localState.seatId && (hasInput || localState.target)) {
       standUp()
     }
 
@@ -169,7 +176,7 @@ export function LocalPlayer({ id }: { id: string }) {
     // ---------------------------------------------------------------------
     // 5) Aplica transformações no grupo 3D
     // ---------------------------------------------------------------------
-    const seat = findSeat(localState.seatId)
+    const seat = localState.knocked ? null : findSeat(localState.seatId)
     const targetY = seat ? seatRootY(seat) : 0
     renderY.current += (targetY - renderY.current) * Math.min(1, dt * 14)
 
@@ -228,8 +235,10 @@ export function LocalPlayer({ id }: { id: string }) {
           speedRef={speedRef}
           seed={id}
           gender={player.gender}
-          seated={Boolean(player.seatId)}
+          seated={Boolean(player.seatId) && !player.knocked}
           waving={Boolean(player.waving)}
+          punching={Boolean(player.punching)}
+          knocked={Boolean(player.knocked)}
         />
         <NameTag
           name={player.name}

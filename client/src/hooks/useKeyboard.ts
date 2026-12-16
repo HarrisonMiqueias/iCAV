@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { tryHitNearbyPlayer } from '../game/knock'
 import { localState } from '../game/localState'
 import { toggleSeat } from '../game/seating'
 
@@ -52,6 +53,13 @@ export function useKeyboard() {
       if (event.code === 'KeyF' && !event.repeat) {
         event.preventDefault()
         toggleSeat()
+        return
+      }
+
+      // G bate no jogador mais próximo (se estiver no alcance curto).
+      if (event.code === 'KeyG' && !event.repeat) {
+        event.preventDefault()
+        tryHitNearbyPlayer()
         return
       }
 

@@ -25,6 +25,8 @@ export const localState = {
   target: null as Point2D | null,
   /** Assento ocupado pelo jogador local (null quando está em pé). */
   seatId: null as string | null,
+  /** true enquanto o jogador local está caído após uma pancada. */
+  knocked: false,
 }
 
 /** Reposiciona o jogador local (usado no spawn/teleporte vindo do servidor). */
@@ -34,4 +36,5 @@ export function teleportLocal(x: number, z: number, rotation: number) {
   localState.rotation = rotation
   localState.target = null
   localState.seatId = null
+  localState.knocked = false
 }

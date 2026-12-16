@@ -76,6 +76,8 @@ interface GameStore {
   ) => void
   setNearSeat: (seatId: string | null) => void
   setPlayerWaving: (id: string, waving: boolean) => void
+  setPlayerPunching: (id: string, punching: boolean) => void
+  setPlayerKnocked: (id: string, knocked: boolean) => void
   setCallNotice: (
     notice: { id: number; name: string; color?: string } | null
   ) => void
@@ -240,6 +242,32 @@ export const useGameStore = create<GameStore>((set) => ({
         players: {
           ...state.players,
           [id]: { ...player, waving },
+        },
+      }
+    }),
+
+  setPlayerPunching: (id, punching) =>
+    set((state) => {
+      const player = state.players[id]
+      if (!player) return {}
+      if (Boolean(player.punching) === punching) return {}
+      return {
+        players: {
+          ...state.players,
+          [id]: { ...player, punching },
+        },
+      }
+    }),
+
+  setPlayerKnocked: (id, knocked) =>
+    set((state) => {
+      const player = state.players[id]
+      if (!player) return {}
+      if (Boolean(player.knocked) === knocked) return {}
+      return {
+        players: {
+          ...state.players,
+          [id]: { ...player, knocked },
         },
       }
     }),

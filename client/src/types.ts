@@ -26,6 +26,12 @@ export interface PlayerState {
   seatId?: string | null
   /** true enquanto o avatar está acenando (estado local, não persistido). */
   waving?: boolean
+  /** true por um instante durante o golpe de quem apertou G. */
+  punching?: boolean
+  /** true enquanto o avatar está caído no chão após uma pancada. */
+  knocked?: boolean
+  /** Tempo restante caído (ms), enviado pelo servidor no init/join. */
+  knockedMs?: number
 }
 
 /** Mensagem exibida no chat lateral. */

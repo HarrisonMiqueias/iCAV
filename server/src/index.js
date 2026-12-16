@@ -42,6 +42,15 @@ const CHAT_COOLDOWN_MS = 350
 /** Intervalo mínimo entre acenos/chamadas de um mesmo jogador (anti-spam). */
 const WAVE_COOLDOWN_MS = 1500
 
+/** Tempo em que o alvo fica caído após levar uma pancada (ms). */
+const KNOCK_DURATION_MS = 5000
+
+/** Intervalo mínimo entre golpes de um mesmo jogador (anti-spam). */
+const HIT_COOLDOWN_MS = 800
+
+/** Distância máxima para acertar outro jogador (com folga para latência). */
+const HIT_RANGE = 2.6
+
 /**
  * Carência entre a queda do socket e o anúncio de saída no chat. Se a página
  * reconectar nesse intervalo, o assento é retomado sem mensagens (evita que
@@ -89,6 +98,7 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {boolean} camOn
  * @property {boolean} screenOn
  * @property {string|null} seatId
+ * @property {number} knockedUntil
  * @property {number} joinedAt
  */
 
@@ -129,6 +139,7 @@ function sanitizeName(rawName) {
  * reconexão). É o que trafega pelo Socket.io e o que o client guarda.
  */
 function publicPlayer(player) {
+  const knockedMs = Math.max(0, (player.knockedUntil ?? 0) - Date.now())
   return {
     id: player.id,
     name: player.name,
@@ -141,6 +152,8 @@ function publicPlayer(player) {
     camOn: player.camOn,
     screenOn: player.screenOn,
     seatId: player.seatId ?? null,
+    knocked: knockedMs > 0,
+    knockedMs,
   }
 }
 
@@ -431,6 +444,7 @@ io.on('connection', (socket) => {
       screenOn:
         typeof payload?.screenOn === 'boolean' ? payload.screenOn : false,
       seatId: canResume ? sanitizeSeatId(resume.seatId) || null : null,
+      knockedUntil: 0,
       joinedAt: Date.now(),
     }
 
@@ -464,6 +478,7 @@ io.on('connection', (socket) => {
   socket.on('player:move', (data) => {
     const player = players.get(socket.id)
     if (!player) return // ainda não entrou na sala
+    if (Date.now() < (player.knockedUntil ?? 0)) return // caído não anda
 
     player.x = clamp(safeNumber(data?.x, player.x), -FLOOR_HALF, FLOOR_HALF)
     player.z = clamp(safeNumber(data?.z, player.z), -FLOOR_HALF, FLOOR_HALF)
@@ -498,6 +513,55 @@ io.on('connection', (socket) => {
       z: player.z,
       rotation: player.rotation,
     })
+  })
+
+  // -------------------------------------------------------------------------
+  // BATER EM OUTRO JOGADOR
+  // Alcance curto: o alvo cai por 5 segundos e depois se levanta sozinho.
+  // -------------------------------------------------------------------------
+  socket.on('player:hit', (payload) => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    const targetId =
+      typeof payload?.targetId === 'string' ? payload.targetId : ''
+    if (!targetId || targetId === socket.id) return
+
+    const target = players.get(targetId)
+    if (!target) return
+
+    const now = Date.now()
+    if (now < (player.knockedUntil ?? 0)) return // caído não bate
+    if (now - (socket.data.lastHitAt ?? 0) < HIT_COOLDOWN_MS) return
+
+    const distance = Math.hypot(target.x - player.x, target.z - player.z)
+    if (distance > HIT_RANGE) return
+
+    socket.data.lastHitAt = now
+    target.knockedUntil = now + KNOCK_DURATION_MS
+
+    // Se o alvo estava sentado, sai do assento ao cair.
+    if (target.seatId) {
+      target.seatId = null
+      io.emit('player:seated', {
+        id: target.id,
+        seatId: null,
+        x: target.x,
+        z: target.z,
+        rotation: target.rotation,
+      })
+    }
+
+    io.emit('player:knocked', {
+      id: target.id,
+      by: player.id,
+      durationMs: KNOCK_DURATION_MS,
+    })
+
+    io.emit(
+      'chat:message',
+      systemMessage(`${player.name} bateu em ${target.name} 🥊`)
+    )
   })
 
   // -------------------------------------------------------------------------

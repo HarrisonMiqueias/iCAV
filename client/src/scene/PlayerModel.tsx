@@ -24,6 +24,10 @@ interface PlayerModelProps {
   seated?: boolean
   /** true enquanto o avatar está acenando para chamar alguém. */
   waving?: boolean
+  /** true por um instante durante o golpe de quem apertou G. */
+  punching?: boolean
+  /** true enquanto o avatar está caído no chão após uma pancada. */
+  knocked?: boolean
 }
 
 /** Estilos de camisa disponíveis. */
@@ -77,6 +81,8 @@ export function PlayerModel({
   gender = 'male',
   seated = false,
   waving = false,
+  punching = false,
+  knocked = false,
 }: PlayerModelProps) {
   // Referências das partes animadas
   const bodyRef = useRef<THREE.Group>(null!)
@@ -92,6 +98,8 @@ export function PlayerModel({
   const amplitude = useRef(0)
   const sitAmount = useRef(0)
   const waveAmount = useRef(0)
+  const punchAmount = useRef(0)
+  const knockAmount = useRef(0)
 
   // Proporções: o avatar feminino é um pouco mais estreito (ombros, tronco e
   // pernas). A altura é a mesma para não mudar a leitura do mundo isométrico.
@@ -153,19 +161,34 @@ export function PlayerModel({
       ((waving ? 1 : 0) - waveAmount.current) * Math.min(1, dt * 12)
     const wave = waveAmount.current
 
+    // Transição suave da queda (cai de costas e se levanta depois).
+    knockAmount.current +=
+      ((knocked ? 1 : 0) - knockAmount.current) * Math.min(1, dt * 9)
+    const knock = knockAmount.current
+
+    // Gesto rápido de soco: sobe rápido e volta suave.
+    punchAmount.current +=
+      ((punching ? 1 : 0) - punchAmount.current) *
+      Math.min(1, dt * (punching ? 34 : 14))
+    const punch = punchAmount.current
+
     const swing = Math.sin(phase.current) * 0.62 * amplitude.current
 
     // Braços e pernas alternados (sentado: coxas para frente e joelhos dobrados;
-    // acenando: braço direito levantado balançando).
+    // acenando: braço direito levantado balançando; socando: braço direito à
+    // frente; caído: membros relaxados).
     if (leftArmRef.current) {
       leftArmRef.current.rotation.x = (swing * stand - 0.35 * sit) * (1 - wave)
+      leftArmRef.current.rotation.z = -0.45 * knock
     }
     if (rightArmRef.current) {
       rightArmRef.current.rotation.x =
-        (-swing * stand - 0.35 * sit) * (1 - wave)
+        (-swing * stand - 0.35 * sit) * (1 - wave) * (1 - punch) -
+        1.95 * punch
       rightArmRef.current.rotation.z =
-        wave *
-        (2.35 + Math.sin(state.clock.elapsedTime * 13) * 0.38)
+        wave * (2.35 + Math.sin(state.clock.elapsedTime * 13) * 0.38) +
+        0.45 * knock -
+        0.12 * punch
     }
     if (leftLegRef.current) {
       leftLegRef.current.rotation.x = -swing * stand - (Math.PI / 2) * sit
@@ -184,7 +207,8 @@ export function PlayerModel({
       // Pequeno "quique" ao caminhar
       const bob =
         Math.abs(Math.sin(phase.current)) * 0.035 * amplitude.current * stand
-      bodyRef.current.position.y = bob
+      bodyRef.current.position.y = bob + knock * 0.27
+      bodyRef.current.rotation.x = -knock * (Math.PI / 2) + punch * 0.14
 
       // Respiração sutil quando parado
       const breathing =

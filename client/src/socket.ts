@@ -150,6 +150,12 @@ export function callPlayer(targetId: string) {
   socket.emit('player:call', { targetId })
 }
 
+/** Bate em outro jogador: o alvo cai por 5s e depois se levanta. */
+export function hitPlayer(targetId: string) {
+  if (!socket.connected || !targetId) return
+  socket.emit('player:hit', { targetId })
+}
+
 /** Atualiza o estado de mic/câmera/tela no servidor (a mídia vai via WebRTC). */
 export function sendMediaState(
   micOn: boolean,
