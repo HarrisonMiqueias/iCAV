@@ -23,6 +23,8 @@ export const localState = {
   rotation: 0,
   /** Destino de clique no chão, se houver. */
   target: null as Point2D | null,
+  /** Assento ocupado pelo jogador local (null quando está em pé). */
+  seatId: null as string | null,
 }
 
 /** Reposiciona o jogador local (usado no spawn/teleporte vindo do servidor). */
@@ -31,4 +33,5 @@ export function teleportLocal(x: number, z: number, rotation: number) {
   localState.z = z
   localState.rotation = rotation
   localState.target = null
+  localState.seatId = null
 }

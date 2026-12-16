@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { moveWithCollision } from '../game/collision'
 import { localState } from '../game/localState'
+import { findSeat, seatRootY, standUp } from '../game/seating'
 import { COLORS, PLAYER_SCALE, PLAYER_SPEED } from '../game/world'
 import { useKeyboard } from '../hooks/useKeyboard'
 import { sendMove } from '../socket'
@@ -35,6 +36,7 @@ export function LocalPlayer({ id }: { id: string }) {
   const groupRef = useRef<THREE.Group>(null!)
   const markerRef = useRef<THREE.Mesh>(null!)
   const speedRef = useRef(0)
+  const renderY = useRef(0)
 
   // Temporizadores auxiliares
   const sendTimer = useRef(0)
@@ -88,6 +90,11 @@ export function LocalPlayer({ id }: { id: string }) {
     }
 
     const hasInput = inputX !== 0 || inputZ !== 0
+
+    // Qualquer tentativa de andar (teclado ou duplo clique) levanta o jogador.
+    if (localState.seatId && (hasInput || localState.target)) {
+      standUp()
+    }
 
     // ---------------------------------------------------------------------
     // 3) Escolhe a direção: teclado tem prioridade sobre o clique
@@ -162,8 +169,12 @@ export function LocalPlayer({ id }: { id: string }) {
     // ---------------------------------------------------------------------
     // 5) Aplica transformações no grupo 3D
     // ---------------------------------------------------------------------
+    const seat = findSeat(localState.seatId)
+    const targetY = seat ? seatRootY(seat) : 0
+    renderY.current += (targetY - renderY.current) * Math.min(1, dt * 14)
+
     if (groupRef.current) {
-      groupRef.current.position.set(localState.x, 0, localState.z)
+      groupRef.current.position.set(localState.x, renderY.current, localState.z)
       groupRef.current.rotation.y = localState.rotation
     }
 
@@ -208,7 +219,7 @@ export function LocalPlayer({ id }: { id: string }) {
     <>
       <group
         ref={groupRef}
-        position={[localState.x, 0, localState.z]}
+        position={[localState.x, renderY.current, localState.z]}
         rotation={[0, localState.rotation, 0]}
         scale={PLAYER_SCALE}
       >
@@ -217,6 +228,7 @@ export function LocalPlayer({ id }: { id: string }) {
           speedRef={speedRef}
           seed={id}
           gender={player.gender}
+          seated={Boolean(player.seatId)}
         />
         <NameTag
           name={player.name}

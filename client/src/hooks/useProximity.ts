@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { localState } from '../game/localState'
+import { findNearestSeat, occupiedSeatIds } from '../game/seating'
 import { PROXIMITY_RADIUS, zoneAt } from '../game/world'
 import { useGameStore } from '../store'
 import type { Connection } from '../types'
@@ -28,6 +29,12 @@ export function useProximity() {
 
       const currentZone = zoneAt(localState.x, localState.z)
       state.setSelfZone(currentZone)
+
+      // Assento livre mais próximo (alimenta a dica "F para sentar").
+      const nearbySeat = localState.seatId
+        ? null
+        : findNearestSeat(localState.x, localState.z, occupiedSeatIds(true))
+      state.setNearSeat(nearbySeat?.id ?? null)
 
       const connections: Connection[] = []
 

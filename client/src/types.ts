@@ -22,6 +22,8 @@ export interface PlayerState {
   camOn: boolean
   /** true enquanto o jogador compartilha a tela (só para quem está perto). */
   screenOn: boolean
+  /** Assento ocupado pelo jogador (null/ausente quando está de pé). */
+  seatId?: string | null
 }
 
 /** Mensagem exibida no chat lateral. */

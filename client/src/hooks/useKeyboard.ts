@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { localState } from '../game/localState'
+import { toggleSeat } from '../game/seating'
 
 const MOVE_KEYS = new Set([
   'KeyW',
@@ -47,11 +48,22 @@ export function useKeyboard() {
         event.preventDefault()
       }
 
+      // F senta no assento livre mais próximo ou levanta do atual.
+      if (event.code === 'KeyF' && !event.repeat) {
+        event.preventDefault()
+        toggleSeat()
+        return
+      }
+
       keys.current.add(event.code)
 
-      // Movimento manual tem prioridade sobre o destino do clique.
+      // Movimento manual tem prioridade sobre o destino do clique e levanta
+      // o jogador caso ele esteja sentado.
       if (MOVE_KEYS.has(event.code)) {
         localState.target = null
+        if (localState.seatId) {
+          toggleSeat()
+        }
       }
     }
 

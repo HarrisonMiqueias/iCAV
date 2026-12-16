@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { findSeat, seatRootY } from '../game/seating'
 import { COLORS, PLAYER_SCALE, PLAYER_SPEED } from '../game/world'
 import { useGameStore } from '../store'
 import { ConnectedRing } from './ConnectedRing'
@@ -25,6 +26,7 @@ export function RemotePlayer({ id }: { id: string }) {
 
   const groupRef = useRef<THREE.Group>(null!)
   const speedRef = useRef(0)
+  const renderY = useRef(0)
 
   // Posição/rotação renderizadas (interpoladas)
   const position = useRef(
@@ -36,6 +38,7 @@ export function RemotePlayer({ id }: { id: string }) {
     if (!player || !groupRef.current) return
 
     const dt = Math.min(delta, 0.05)
+    const seat = findSeat(player.seatId)
 
     // Fator de interpolação: 1 - e^(-k*dt) → suave e estável.
     const smoothing = 1 - Math.exp(-11 * dt)
@@ -52,9 +55,11 @@ export function RemotePlayer({ id }: { id: string }) {
       position.current.z += dz * smoothing
     }
 
-    // Velocidade percebida → animação de caminhada
+    // Velocidade percebida → animação de caminhada (sentado fica parado)
     if (dt > 0) {
-      speedRef.current = Math.min(1, distance / dt / PLAYER_SPEED)
+      speedRef.current = seat
+        ? 0
+        : Math.min(1, distance / dt / PLAYER_SPEED)
     }
 
     // Rotação suave pelo menor arco
@@ -65,7 +70,14 @@ export function RemotePlayer({ id }: { id: string }) {
     )
     rotation.current += rotationDiff * Math.min(1, dt * 12)
 
-    groupRef.current.position.copy(position.current)
+    const targetY = seat ? seatRootY(seat) : 0
+    renderY.current += (targetY - renderY.current) * Math.min(1, dt * 14)
+
+    groupRef.current.position.set(
+      position.current.x,
+      renderY.current,
+      position.current.z
+    )
     groupRef.current.rotation.y = rotation.current
   })
 
@@ -74,7 +86,7 @@ export function RemotePlayer({ id }: { id: string }) {
   return (
     <group
       ref={groupRef}
-      position={[position.current.x, 0, position.current.z]}
+      position={[position.current.x, renderY.current, position.current.z]}
       rotation={[0, rotation.current, 0]}
       scale={PLAYER_SCALE}
     >
@@ -83,6 +95,7 @@ export function RemotePlayer({ id }: { id: string }) {
         speedRef={speedRef}
         seed={id}
         gender={player.gender}
+        seated={Boolean(findSeat(player.seatId))}
       />
       <NameTag
         name={player.name}

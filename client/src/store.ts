@@ -45,6 +45,8 @@ interface GameStore {
   connections: Connection[]
   /** Zona privada onde o jogador local está agora (ou null). */
   selfZone: Zone | null
+  /** Assento livre mais próximo do jogador local (para o aviso da tecla F). */
+  nearSeatId: string | null
   chatOpen: boolean
   /** Mensagens novas recebidas com o chat fechado (badge no botão). */
   unread: number
@@ -62,6 +64,15 @@ interface GameStore {
   setError: (error: string | null) => void
   enterRoom: (self: PlayerState, players: PlayerState[]) => void
   applyMove: (id: string, x: number, z: number, rotation: number) => void
+  /** Atualiza posição/rotação e o assento ocupado (null = de pé). */
+  applySeat: (
+    id: string,
+    seatId: string | null,
+    x: number,
+    z: number,
+    rotation: number
+  ) => void
+  setNearSeat: (seatId: string | null) => void
   applyMedia: (
     id: string,
     micOn: boolean,
@@ -97,6 +108,7 @@ export const useGameStore = create<GameStore>((set) => ({
   messages: [],
   connections: [],
   selfZone: null,
+  nearSeatId: null,
   chatOpen: false,
   unread: 0,
   micOn: true,
@@ -162,6 +174,7 @@ export const useGameStore = create<GameStore>((set) => ({
         // recalcula tudo no próximo tick.
         connections: [],
         selfZone: null,
+        nearSeatId: null,
       }
     }),
 
@@ -181,6 +194,33 @@ export const useGameStore = create<GameStore>((set) => ({
           [id]: { ...player, x, z, rotation },
         },
       }
+    }),
+
+  applySeat: (id, seatId, x, z, rotation) =>
+    set((state) => {
+      const player = state.players[id]
+      if (!player) return {}
+      if (
+        (player.seatId ?? null) === seatId &&
+        player.x === x &&
+        player.z === z &&
+        player.rotation === rotation
+      ) {
+        return {}
+      }
+
+      return {
+        players: {
+          ...state.players,
+          [id]: { ...player, seatId, x, z, rotation },
+        },
+      }
+    }),
+
+  setNearSeat: (nearSeatId) =>
+    set((state) => {
+      if (state.nearSeatId === nearSeatId) return {}
+      return { nearSeatId }
     }),
 
   applyMedia: (id, micOn, camOn, screenOn) =>
@@ -309,6 +349,7 @@ export const useGameStore = create<GameStore>((set) => ({
       messages: [],
       connections: [],
       selfZone: null,
+      nearSeatId: null,
       chatOpen: false,
       unread: 0,
       screenOn: false,

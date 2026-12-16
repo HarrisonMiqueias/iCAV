@@ -56,6 +56,25 @@ export function useSocketBridge() {
         .applyMove(payload.id, payload.x, payload.z, payload.rotation)
     }
 
+    const onPlayerSeated = (payload: {
+      id: string
+      seatId?: string | null
+      x: number
+      z: number
+      rotation: number
+    }) => {
+      if (!payload?.id) return
+      useGameStore
+        .getState()
+        .applySeat(
+          payload.id,
+          payload.seatId ?? null,
+          Number(payload.x),
+          Number(payload.z),
+          Number(payload.rotation)
+        )
+    }
+
     const onPlayerMedia = (payload: {
       id: string
       micOn: boolean
@@ -109,6 +128,7 @@ export function useSocketBridge() {
             x: localState.x,
             z: localState.z,
             rotation: localState.rotation,
+            seatId: localState.seatId,
           },
         })
       }
@@ -131,6 +151,7 @@ export function useSocketBridge() {
     socket.on('player:joined', onPlayerJoined)
     socket.on('player:rejoined', onPlayerRejoined)
     socket.on('player:moved', onPlayerMoved)
+    socket.on('player:seated', onPlayerSeated)
     socket.on('player:media', onPlayerMedia)
     socket.on('player:force-mute', onForcedMute)
     socket.on('player:left', onPlayerLeft)
@@ -145,6 +166,7 @@ export function useSocketBridge() {
       socket.off('player:joined', onPlayerJoined)
       socket.off('player:rejoined', onPlayerRejoined)
       socket.off('player:moved', onPlayerMoved)
+      socket.off('player:seated', onPlayerSeated)
       socket.off('player:media', onPlayerMedia)
       socket.off('player:force-mute', onForcedMute)
       socket.off('player:left', onPlayerLeft)

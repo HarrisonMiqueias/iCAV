@@ -10,6 +10,7 @@ import { ConnectionsPanel } from './ConnectionsPanel'
 import { MediaNotice } from './MediaNotice'
 import { RoomHud } from './RoomHud'
 import { ScreenShareOverlay } from './ScreenShareOverlay'
+import { SeatHint } from './SeatHint'
 
 /**
  * Tela principal do jogo: canvas 3D + camadas de interface.
@@ -26,6 +27,7 @@ export function GameView() {
       <AltitudeBackdrop />
       <GameCanvas />
       <RoomHud />
+      <SeatHint />
       <ConnectionsPanel />
       <CameraDock />
       <BottomBar />

@@ -85,6 +85,7 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {boolean} micOn
  * @property {boolean} camOn
  * @property {boolean} screenOn
+ * @property {string|null} seatId
  * @property {number} joinedAt
  */
 
@@ -136,11 +137,18 @@ function publicPlayer(player) {
     micOn: player.micOn,
     camOn: player.camOn,
     screenOn: player.screenOn,
+    seatId: player.seatId ?? null,
   }
 }
 
 /** Id efêmero da página, usado para retomar o assento após uma reconexão. */
 function sanitizeClientId(raw) {
+  if (typeof raw !== 'string') return ''
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+}
+
+/** Id do assento (cadeira/sofá/banqueta) ou string vazia para "de pé". */
+function sanitizeSeatId(raw) {
   if (typeof raw !== 'string') return ''
   return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
 }
@@ -352,6 +360,10 @@ io.on('connection', (socket) => {
         resumable.rotation = safeNumber(resume.rotation, resumable.rotation)
       }
 
+      if (resume && 'seatId' in resume) {
+        resumable.seatId = sanitizeSeatId(resume.seatId) || null
+      }
+
       if (typeof payload?.micOn === 'boolean') resumable.micOn = payload.micOn
       if (typeof payload?.camOn === 'boolean') resumable.camOn = payload.camOn
       if (typeof payload?.screenOn === 'boolean') {
@@ -415,6 +427,7 @@ io.on('connection', (socket) => {
       camOn: typeof payload?.camOn === 'boolean' ? payload.camOn : true,
       screenOn:
         typeof payload?.screenOn === 'boolean' ? payload.screenOn : false,
+      seatId: canResume ? sanitizeSeatId(resume.seatId) || null : null,
       joinedAt: Date.now(),
     }
 
@@ -455,6 +468,29 @@ io.on('connection', (socket) => {
 
     socket.broadcast.emit('player:moved', {
       id: player.id,
+      x: player.x,
+      z: player.z,
+      rotation: player.rotation,
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // SENTAR / LEVANTAR
+  // O cliente envia o id do assento (null quando está de pé) junto com a
+  // posição/rotação correspondente. Repassamos para os demais clientes.
+  // -------------------------------------------------------------------------
+  socket.on('player:sit', (data) => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    player.seatId = sanitizeSeatId(data?.seatId) || null
+    player.x = clamp(safeNumber(data?.x, player.x), -FLOOR_HALF, FLOOR_HALF)
+    player.z = clamp(safeNumber(data?.z, player.z), -FLOOR_HALF, FLOOR_HALF)
+    player.rotation = safeNumber(data?.rotation, player.rotation)
+
+    socket.broadcast.emit('player:seated', {
+      id: player.id,
+      seatId: player.seatId,
       x: player.x,
       z: player.z,
       rotation: player.rotation,

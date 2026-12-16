@@ -249,7 +249,7 @@ export function JoinScreen() {
           testar o multiplayer.
           <br />
           <span className="text-stone-400">
-            WASD/setas para andar · duplo clique no chão · role para dar zoom
+            WASD/setas para andar · duplo clique no chão · F senta · role para dar zoom
           </span>
         </p>
       </div>

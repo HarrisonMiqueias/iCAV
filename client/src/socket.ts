@@ -115,6 +115,20 @@ export function sendMove(x: number, z: number, rotation: number) {
   socket.emit('player:move', { x, z, rotation })
 }
 
+/**
+ * Informa que o jogador sentou/levantou (seatId = null quando está de pé)
+ * e envia a posição/rotação correspondente para os outros clientes.
+ */
+export function sendSeat(
+  seatId: string | null,
+  x: number,
+  z: number,
+  rotation: number
+) {
+  if (!socket.connected) return
+  socket.emit('player:sit', { seatId, x, z, rotation })
+}
+
 /** Atualiza o estado de mic/câmera/tela no servidor (a mídia vai via WebRTC). */
 export function sendMediaState(
   micOn: boolean,

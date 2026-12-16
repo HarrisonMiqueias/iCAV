@@ -20,6 +20,8 @@ interface PlayerModelProps {
   seed?: string
   /** Aparência do avatar (masculino/feminino). */
   gender?: Gender
+  /** true enquanto o avatar está sentado em uma cadeira/sofá/banqueta. */
+  seated?: boolean
 }
 
 /** Estilos de camisa disponíveis. */
@@ -71,6 +73,7 @@ export function PlayerModel({
   speedRef,
   seed,
   gender = 'male',
+  seated = false,
 }: PlayerModelProps) {
   // Referências das partes animadas
   const bodyRef = useRef<THREE.Group>(null!)
@@ -78,10 +81,13 @@ export function PlayerModel({
   const rightArmRef = useRef<THREE.Group>(null!)
   const leftLegRef = useRef<THREE.Group>(null!)
   const rightLegRef = useRef<THREE.Group>(null!)
+  const leftKneeRef = useRef<THREE.Group>(null!)
+  const rightKneeRef = useRef<THREE.Group>(null!)
 
-  // Fase/amplitude da caminhada (mutáveis, sem re-render)
+  // Fase/amplitude da caminhada e transição para a pose sentada
   const phase = useRef(0)
   const amplitude = useRef(0)
+  const sitAmount = useRef(0)
 
   // Proporções: o avatar feminino é um pouco mais estreito (ombros, tronco e
   // pernas). A altura é a mesma para não mudar a leitura do mundo isométrico.
@@ -132,17 +138,38 @@ export function PlayerModel({
 
     phase.current += dt * (5 + speed * 10)
 
+    // Transição suave entre andar/parado e sentado.
+    sitAmount.current +=
+      ((seated ? 1 : 0) - sitAmount.current) * Math.min(1, dt * 12)
+    const sit = sitAmount.current
+    const stand = 1 - sit
+
     const swing = Math.sin(phase.current) * 0.62 * amplitude.current
 
-    // Braços e pernas alternados
-    if (leftArmRef.current) leftArmRef.current.rotation.x = swing
-    if (rightArmRef.current) rightArmRef.current.rotation.x = -swing
-    if (leftLegRef.current) leftLegRef.current.rotation.x = -swing
-    if (rightLegRef.current) rightLegRef.current.rotation.x = swing
+    // Braços e pernas alternados (sentado: coxas para frente e joelhos dobrados)
+    if (leftArmRef.current) {
+      leftArmRef.current.rotation.x = swing * stand - 0.35 * sit
+    }
+    if (rightArmRef.current) {
+      rightArmRef.current.rotation.x = -swing * stand - 0.35 * sit
+    }
+    if (leftLegRef.current) {
+      leftLegRef.current.rotation.x = -swing * stand - (Math.PI / 2) * sit
+    }
+    if (rightLegRef.current) {
+      rightLegRef.current.rotation.x = swing * stand - (Math.PI / 2) * sit
+    }
+    if (leftKneeRef.current) {
+      leftKneeRef.current.rotation.x = (Math.PI / 2) * sit
+    }
+    if (rightKneeRef.current) {
+      rightKneeRef.current.rotation.x = (Math.PI / 2) * sit
+    }
 
     if (bodyRef.current) {
       // Pequeno "quique" ao caminhar
-      const bob = Math.abs(Math.sin(phase.current)) * 0.035 * amplitude.current
+      const bob =
+        Math.abs(Math.sin(phase.current)) * 0.035 * amplitude.current * stand
       bodyRef.current.position.y = bob
 
       // Respiração sutil quando parado
@@ -225,65 +252,89 @@ export function PlayerModel({
       {/* Pernas (pivôs nos quadris)                                        */}
       {/* ---------------------------------------------------------------- */}
       <group ref={leftLegRef} position={[-legX, 0.5, 0]}>
+        {/* Coxa */}
         <RoundedBox
-          args={[legW, 0.5, 0.24]}
-          radius={0.085}
+          args={[legW, 0.25, 0.24]}
+          radius={0.08}
           smoothness={4}
-          position={[0, -0.25, 0]}
+          position={[0, -0.125, 0]}
           castShadow
         >
           <meshStandardMaterial color={outfit.pants} roughness={0.78} />
         </RoundedBox>
 
-        {/* Sapato (acompanha o pivô da perna) */}
-        <RoundedBox
-          args={[0.21, 0.1, 0.3]}
-          radius={0.045}
-          smoothness={3}
-          position={[0, -0.452, 0.025]}
-          castShadow
-        >
-          <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
-        </RoundedBox>
-        <RoundedBox
-          args={[0.22, 0.035, 0.31]}
-          radius={0.017}
-          smoothness={3}
-          position={[0, -0.487, 0.025]}
-        >
-          <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
-        </RoundedBox>
+        {/* Joelho: canela + sapato acompanham o pivô do joelho */}
+        <group ref={leftKneeRef} position={[0, -0.25, 0]}>
+          <RoundedBox
+            args={[legW, 0.25, 0.24]}
+            radius={0.08}
+            smoothness={4}
+            position={[0, -0.125, 0]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.pants} roughness={0.78} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.21, 0.1, 0.3]}
+            radius={0.045}
+            smoothness={3}
+            position={[0, -0.202, 0.025]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.22, 0.035, 0.31]}
+            radius={0.017}
+            smoothness={3}
+            position={[0, -0.237, 0.025]}
+          >
+            <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
+          </RoundedBox>
+        </group>
       </group>
 
       <group ref={rightLegRef} position={[legX, 0.5, 0]}>
+        {/* Coxa */}
         <RoundedBox
-          args={[legW, 0.5, 0.24]}
-          radius={0.085}
+          args={[legW, 0.25, 0.24]}
+          radius={0.08}
           smoothness={4}
-          position={[0, -0.25, 0]}
+          position={[0, -0.125, 0]}
           castShadow
         >
           <meshStandardMaterial color={outfit.pants} roughness={0.78} />
         </RoundedBox>
 
-        {/* Sapato (acompanha o pivô da perna) */}
-        <RoundedBox
-          args={[0.21, 0.1, 0.3]}
-          radius={0.045}
-          smoothness={3}
-          position={[0, -0.452, 0.025]}
-          castShadow
-        >
-          <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
-        </RoundedBox>
-        <RoundedBox
-          args={[0.22, 0.035, 0.31]}
-          radius={0.017}
-          smoothness={3}
-          position={[0, -0.487, 0.025]}
-        >
-          <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
-        </RoundedBox>
+        {/* Joelho: canela + sapato acompanham o pivô do joelho */}
+        <group ref={rightKneeRef} position={[0, -0.25, 0]}>
+          <RoundedBox
+            args={[legW, 0.25, 0.24]}
+            radius={0.08}
+            smoothness={4}
+            position={[0, -0.125, 0]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.pants} roughness={0.78} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.21, 0.1, 0.3]}
+            radius={0.045}
+            smoothness={3}
+            position={[0, -0.202, 0.025]}
+            castShadow
+          >
+            <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
+          </RoundedBox>
+          <RoundedBox
+            args={[0.22, 0.035, 0.31]}
+            radius={0.017}
+            smoothness={3}
+            position={[0, -0.237, 0.025]}
+          >
+            <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
+          </RoundedBox>
+        </group>
       </group>
 
       {/* ---------------------------------------------------------------- */}
