@@ -99,6 +99,7 @@ export function RemotePlayer({ id }: { id: string }) {
         seated={Boolean(findSeat(player.seatId)) && !player.knocked}
         waving={Boolean(player.waving)}
         punching={Boolean(player.punching)}
+        pooping={Boolean(player.pooping)}
         knocked={Boolean(player.knocked)}
       />
       <NameTag

@@ -7,6 +7,7 @@ import { Decor } from './Decor'
 import { FollowCamera } from './FollowCamera'
 import { Ground } from './Ground'
 import { Players } from './Players'
+import { Poops } from './Poops'
 import { Walls } from './Walls'
 
 /**
@@ -100,6 +101,7 @@ export function GameCanvas() {
         <Ground />
         <Walls />
         <Decor />
+        <Poops />
         <Players />
       </Suspense>
 

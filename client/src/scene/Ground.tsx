@@ -14,7 +14,7 @@ import type { Zone } from '../types'
  * arrastos (ex.: durante o zoom) — um clique de verdade não move o personagem.
  */
 function handleFloorDoubleClick(event: ThreeEvent<MouseEvent>) {
-  if (event.delta > 6 || localState.knocked) return
+  if (event.delta > 6 || localState.knocked || localState.pooping) return
   const point = findWalkablePoint(event.point.x, event.point.z)
   if (point) {
     localState.target = point

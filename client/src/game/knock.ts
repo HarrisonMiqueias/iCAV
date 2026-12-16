@@ -1,4 +1,5 @@
 import { localState } from './localState'
+import { cancelPoopAnimation } from './poop'
 import { standUp } from './seating'
 import { hitPlayer } from '../socket'
 import { useGameStore } from '../store'
@@ -99,6 +100,7 @@ export function triggerKnock(id: string, durationMs: number = KNOCK_DURATION_MS)
 
   const duration = Math.max(500, Math.min(15_000, Number(durationMs) || KNOCK_DURATION_MS))
 
+  cancelPoopAnimation(id)
   if (id === store.selfId) {
     // Se estava sentado, sai do assento antes de cair.
     if (localState.seatId) standUp()

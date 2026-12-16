@@ -28,10 +28,21 @@ export interface PlayerState {
   waving?: boolean
   /** true por um instante durante o golpe de quem apertou G. */
   punching?: boolean
+  /** true por um instante enquanto o avatar está agachado (tecla Y). */
+  pooping?: boolean
   /** true enquanto o avatar está caído no chão após uma pancada. */
   knocked?: boolean
   /** Tempo restante caído (ms), enviado pelo servidor no init/join. */
   knockedMs?: number
+}
+
+/** Bolo deixado no chão após usar a tecla Y (some depois de 20s). */
+export interface Poop {
+  id: string
+  x: number
+  z: number
+  expiresAt: number
+  by?: string
 }
 
 /** Mensagem exibida no chat lateral. */

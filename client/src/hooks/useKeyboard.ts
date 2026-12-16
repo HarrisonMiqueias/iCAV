@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { tryHitNearbyPlayer } from '../game/knock'
 import { localState } from '../game/localState'
+import { requestPoop } from '../game/poop'
 import { toggleSeat } from '../game/seating'
 
 const MOVE_KEYS = new Set([
@@ -60,6 +61,13 @@ export function useKeyboard() {
       if (event.code === 'KeyG' && !event.repeat) {
         event.preventDefault()
         tryHitNearbyPlayer()
+        return
+      }
+
+      // Y agacha e deixa um bolo no chão por 20 segundos.
+      if (event.code === 'KeyY' && !event.repeat) {
+        event.preventDefault()
+        requestPoop()
         return
       }
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { triggerKnock, triggerPunch } from '../game/knock'
 import { localState } from '../game/localState'
+import { triggerPoop } from '../game/poop'
 import { triggerWave } from '../game/wave'
 import { playCallSound } from '../media/callSound'
 import { setMicEnabled } from '../media/webrtc'
@@ -11,6 +12,13 @@ import type { ChatMessage, PlayerState } from '../types'
 interface InitPayload {
   self: PlayerState
   players: PlayerState[]
+  poops?: Array<{
+    id: string
+    x: number
+    z: number
+    by?: string
+    remainingMs: number
+  }>
 }
 
 /**
@@ -35,6 +43,8 @@ export function useSocketBridge() {
           triggerKnock(player.id, player.knockedMs)
         }
       }
+      // Retoma bolos ativos no chão com o tempo restante.
+      useGameStore.getState().syncPoops(payload.poops ?? [])
     }
 
     const onPlayerJoined = (payload: { player: PlayerState }) => {
@@ -130,6 +140,21 @@ export function useSocketBridge() {
       }
     }
 
+    const onPlayerPooped = (payload: {
+      id: string
+      poopId: string
+      x: number
+      z: number
+      durationMs?: number
+    }) => {
+      if (!payload?.id || !payload?.poopId) return
+      triggerPoop(payload)
+    }
+
+    const onPoopRemoved = (payload: { id: string }) => {
+      if (payload?.id) useGameStore.getState().removePoop(payload.id)
+    }
+
     const onPlayerMedia = (payload: {
       id: string
       micOn: boolean
@@ -210,6 +235,8 @@ export function useSocketBridge() {
     socket.on('player:waved', onPlayerWaved)
     socket.on('player:called', onPlayerCalled)
     socket.on('player:knocked', onPlayerKnocked)
+    socket.on('player:pooped', onPlayerPooped)
+    socket.on('poop:removed', onPoopRemoved)
     socket.on('player:media', onPlayerMedia)
     socket.on('player:force-mute', onForcedMute)
     socket.on('player:left', onPlayerLeft)
@@ -228,6 +255,8 @@ export function useSocketBridge() {
       socket.off('player:waved', onPlayerWaved)
       socket.off('player:called', onPlayerCalled)
       socket.off('player:knocked', onPlayerKnocked)
+      socket.off('player:pooped', onPlayerPooped)
+      socket.off('poop:removed', onPoopRemoved)
       socket.off('player:media', onPlayerMedia)
       socket.off('player:force-mute', onForcedMute)
       socket.off('player:left', onPlayerLeft)

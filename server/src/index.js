@@ -51,6 +51,19 @@ const HIT_COOLDOWN_MS = 800
 /** Distância máxima para acertar outro jogador (com folga para latência). */
 const HIT_RANGE = 2.6
 
+/** Tempo que o bolo deixado no chão permanece antes de sumir (ms). */
+const POOP_DURATION_MS = 20_000
+
+/** Intervalo mínimo entre usos da tecla Y (anti-spam). */
+const POOP_COOLDOWN_MS = 1200
+
+/**
+ * Deslocamento do bolo em relação ao jogador. Como a câmera é isométrica fixa
+ * em (+X, +Z), deixamos o bolo um pouco para o lado da câmera para ele aparecer
+ * na frente do avatar em vez de ficar escondido atrás do corpo.
+ */
+const POOP_OFFSET = 0.55
+
 /**
  * Carência entre a queda do socket e o anúncio de saída no chat. Se a página
  * reconectar nesse intervalo, o assento é retomado sem mensagens (evita que
@@ -108,6 +121,12 @@ const players = new Map()
 /** Saídas agendadas: id do socket antigo -> timer da carência. */
 const pendingLeaves = new Map()
 
+/** Bolos ativos no chão: id -> { id, x, z, by, expiresAt }. */
+const poops = new Map()
+
+/** Timers de remoção dos bolos: id -> timer. */
+const poopTimers = new Map()
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -161,6 +180,32 @@ function publicPlayer(player) {
 function sanitizeClientId(raw) {
   if (typeof raw !== 'string') return ''
   return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+}
+
+/** Lista de bolos ativos com o tempo restante (para o init/reconexão). */
+function publicPoops() {
+  const now = Date.now()
+  return [...poops.values()]
+    .filter((poop) => poop.expiresAt > now)
+    .map((poop) => ({
+      id: poop.id,
+      x: poop.x,
+      z: poop.z,
+      by: poop.by,
+      remainingMs: poop.expiresAt - now,
+    }))
+}
+
+/** Remove um bolo do chão e avisa todos os clientes. */
+function removePoopNow(id) {
+  if (!poops.has(id)) return
+  poops.delete(id)
+  const timer = poopTimers.get(id)
+  if (timer) {
+    clearTimeout(timer)
+    poopTimers.delete(id)
+  }
+  io.emit('poop:removed', { id })
 }
 
 /** Id do assento (cadeira/sofá/banqueta) ou string vazia para "de pé". */
@@ -340,6 +385,7 @@ io.on('connection', (socket) => {
       socket.emit('init', {
         self: publicPlayer(existing),
         players: [...players.values()].map(publicPlayer),
+        poops: publicPoops(),
       })
       if (typeof ack === 'function') {
         ack({ ok: true, selfId: socket.id, alreadyJoined: true })
@@ -391,6 +437,7 @@ io.on('connection', (socket) => {
       socket.emit('init', {
         self: publicPlayer(resumable),
         players: [...players.values()].map(publicPlayer),
+        poops: publicPoops(),
       })
 
       // Os demais trocam o id antigo pelo novo, sem mensagens de sistema.
@@ -454,6 +501,7 @@ io.on('connection', (socket) => {
     socket.emit('init', {
       self: publicPlayer(player),
       players: [...players.values()].map(publicPlayer),
+      poops: publicPoops(),
     })
 
     // 2) Para os demais: apenas o novo jogador.
@@ -562,6 +610,50 @@ io.on('connection', (socket) => {
       'chat:message',
       systemMessage(`${player.name} bateu em ${target.name} 🥊`)
     )
+  })
+
+  // -------------------------------------------------------------------------
+  // AGACHAR E DEFECAR (tecla Y)
+  // O bolo fica no chão por 20 segundos e depois é removido para todos.
+  // -------------------------------------------------------------------------
+  socket.on('player:poop', () => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    const now = Date.now()
+    if (now < (player.knockedUntil ?? 0)) return // caído não usa Y
+    if (now - (socket.data.lastPoopAt ?? 0) < POOP_COOLDOWN_MS) return
+    socket.data.lastPoopAt = now
+
+    if (player.seatId) {
+      player.seatId = null
+      io.emit('player:seated', {
+        id: player.id,
+        seatId: null,
+        x: player.x,
+        z: player.z,
+        rotation: player.rotation,
+      })
+    }
+
+    // Deixa o bolo ao lado dos pés, deslocado para o lado da câmera.
+    const x = clamp(player.x + POOP_OFFSET, -FLOOR_HALF, FLOOR_HALF)
+    const z = clamp(player.z + POOP_OFFSET, -FLOOR_HALF, FLOOR_HALF)
+
+    const id = randomUUID()
+    const expiresAt = now + POOP_DURATION_MS
+    poops.set(id, { id, x, z, by: player.id, expiresAt })
+
+    const timer = setTimeout(() => removePoopNow(id), POOP_DURATION_MS)
+    poopTimers.set(id, timer)
+
+    io.emit('player:pooped', {
+      id: player.id,
+      poopId: id,
+      x,
+      z,
+      durationMs: POOP_DURATION_MS,
+    })
   })
 
   // -------------------------------------------------------------------------

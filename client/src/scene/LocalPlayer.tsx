@@ -89,17 +89,18 @@ export function LocalPlayer({ id }: { id: string }) {
       inputZ -= rightDir.z
     }
 
-    // Caído: ignora teclado e clique até o tempo de levantar.
-    if (localState.knocked) {
+    // Caído ou agachado: ignora teclado e clique por um instante.
+    const frozen = localState.knocked || localState.pooping
+    if (frozen) {
       inputX = 0
       inputZ = 0
       localState.target = null
     }
 
-    const hasInput = !localState.knocked && (inputX !== 0 || inputZ !== 0)
+    const hasInput = !frozen && (inputX !== 0 || inputZ !== 0)
 
     // Qualquer tentativa de andar (teclado ou duplo clique) levanta o jogador.
-    if (!localState.knocked && localState.seatId && (hasInput || localState.target)) {
+    if (!frozen && localState.seatId && (hasInput || localState.target)) {
       standUp()
     }
 
@@ -238,6 +239,7 @@ export function LocalPlayer({ id }: { id: string }) {
           seated={Boolean(player.seatId) && !player.knocked}
           waving={Boolean(player.waving)}
           punching={Boolean(player.punching)}
+          pooping={Boolean(player.pooping)}
           knocked={Boolean(player.knocked)}
         />
         <NameTag

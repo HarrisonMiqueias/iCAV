@@ -72,7 +72,11 @@ export function RoomHud() {
         <kbd className="rounded bg-stone-900/10 px-1 py-0.5 font-mono text-[9px] text-stone-700">
           G
         </kbd>{' '}
-        bate no jogador perto · role para dar zoom
+        bate no jogador perto ·{' '}
+        <kbd className="rounded bg-stone-900/10 px-1 py-0.5 font-mono text-[9px] text-stone-700">
+          Y
+        </kbd>{' '}
+        agacha e deixa um bolo · role para dar zoom
       </div>
 
       {!connected && (

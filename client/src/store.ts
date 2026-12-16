@@ -1,5 +1,12 @@
 import { create } from 'zustand'
-import type { ChatMessage, Connection, Gender, PlayerState, Zone } from './types'
+import type {
+  ChatMessage,
+  Connection,
+  Gender,
+  PlayerState,
+  Poop,
+  Zone,
+} from './types'
 import { teleportLocal } from './game/localState'
 
 /**
@@ -41,6 +48,8 @@ interface GameStore {
   selfGender: Gender
   /** Todos os jogadores, indexados por id. Inclui o próprio jogador. */
   players: Record<string, PlayerState>
+  /** Bolos ativos no chão (somem após 20 segundos). */
+  poops: Poop[]
   messages: ChatMessage[]
   connections: Connection[]
   /** Zona privada onde o jogador local está agora (ou null). */
@@ -77,7 +86,26 @@ interface GameStore {
   setNearSeat: (seatId: string | null) => void
   setPlayerWaving: (id: string, waving: boolean) => void
   setPlayerPunching: (id: string, punching: boolean) => void
+  setPlayerPooping: (id: string, pooping: boolean) => void
   setPlayerKnocked: (id: string, knocked: boolean) => void
+  addPoop: (poop: {
+    id: string
+    x: number
+    z: number
+    durationMs: number
+    by?: string
+  }) => void
+  syncPoops: (
+    poops: Array<{
+      id: string
+      x: number
+      z: number
+      remainingMs: number
+      by?: string
+    }>
+  ) => void
+  removePoop: (id: string) => void
+  prunePoops: (now: number) => void
   setCallNotice: (
     notice: { id: number; name: string; color?: string } | null
   ) => void
@@ -113,6 +141,7 @@ export const useGameStore = create<GameStore>((set) => ({
   selfName: '',
   selfGender: readStoredGender(),
   players: {},
+  poops: [],
   messages: [],
   connections: [],
   selfZone: null,
@@ -259,6 +288,62 @@ export const useGameStore = create<GameStore>((set) => ({
       }
     }),
 
+  setPlayerPooping: (id, pooping) =>
+    set((state) => {
+      const player = state.players[id]
+      if (!player) return {}
+      if (Boolean(player.pooping) === pooping) return {}
+      return {
+        players: {
+          ...state.players,
+          [id]: { ...player, pooping },
+        },
+      }
+    }),
+
+  addPoop: ({ id, x, z, durationMs, by }) =>
+    set((state) => {
+      if (!id || state.poops.some((poop) => poop.id === id)) return {}
+      return {
+        poops: [
+          ...state.poops,
+          {
+            id,
+            x,
+            z,
+            expiresAt: Date.now() + Math.max(0, Number(durationMs) || 0),
+            by,
+          },
+        ],
+      }
+    }),
+
+  syncPoops: (list) =>
+    set(() => {
+      const now = Date.now()
+      return {
+        poops: (list ?? []).map((poop) => ({
+          id: poop.id,
+          x: poop.x,
+          z: poop.z,
+          by: poop.by,
+          expiresAt: now + Math.max(0, Number(poop.remainingMs) || 0),
+        })),
+      }
+    }),
+
+  removePoop: (id) =>
+    set((state) => {
+      if (!state.poops.some((poop) => poop.id === id)) return {}
+      return { poops: state.poops.filter((poop) => poop.id !== id) }
+    }),
+
+  prunePoops: (now) =>
+    set((state) => {
+      const poops = state.poops.filter((poop) => poop.expiresAt > now)
+      return poops.length === state.poops.length ? {} : { poops }
+    }),
+
   setPlayerKnocked: (id, knocked) =>
     set((state) => {
       const player = state.players[id]
@@ -397,6 +482,7 @@ export const useGameStore = create<GameStore>((set) => ({
       status: 'idle',
       selfId: null,
       players: {},
+      poops: [],
       messages: [],
       connections: [],
       selfZone: null,

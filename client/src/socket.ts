@@ -156,6 +156,12 @@ export function hitPlayer(targetId: string) {
   socket.emit('player:hit', { targetId })
 }
 
+/** Pede para o avatar se agachar e deixar um bolo no chão (tecla Y). */
+export function poopPlayer() {
+  if (!socket.connected) return
+  socket.emit('player:poop')
+}
+
 /** Atualiza o estado de mic/câmera/tela no servidor (a mídia vai via WebRTC). */
 export function sendMediaState(
   micOn: boolean,

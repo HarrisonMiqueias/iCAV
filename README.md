@@ -8,6 +8,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - Movimento por **WASD/setas** e **duplo clique no chão** (com deslize em paredes e rotação suave).
 - **Sentar em cadeiras, sofás e banquetas** com **F** (F novamente, ou andar, levanta). O assento ocupado fica sincronizado entre os jogadores.
 - **Bater em outro jogador** com **G** quando estiver perto (alcance curto): o alvo cai no chão por **5 segundos** e depois se levanta sozinho. Durante a queda ele não anda nem senta; o estado fica sincronizado entre todos.
+- **Agachar e defecar** com **Y**: o avatar se agacha e deixa um bolo no chão por **20 segundos**, visível para todos os jogadores (sincronizado pelo servidor).
 - **Acenar/chamar qualquer jogador da sala** (mesmo longe ou em outra zona) pela lista de **Participantes no chat**: o avatar acena para todos, **quem acenou e o jogador chamado** ouvem o som de chamada (só o chamado recebe o aviso), e o aceno fica registrado no histórico do chat (“Fulano acenou para Ciclano 👋”).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
@@ -151,6 +152,7 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 | `player:sit` `{ seatId, x, z, rotation }` | Sentou/levantou (`seatId: null` quando de pé); servidor repassa aos demais. |
 | `player:call` `{ targetId }` | Acena para um jogador específico (com cooldown de 1,5s). |
 | `player:hit` `{ targetId }` | Bate em outro jogador próximo (alcance curto); o alvo cai por 5s. |
+| `player:poop` | Agacha e deixa um bolo no chão por 20s (cooldown de 1,2s). |
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
 | `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **para todos**. |
 | `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
@@ -167,6 +169,8 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 | `player:waved` `{ id, targetId }` | Um jogador acenou (todos veem a animação). |
 | `player:called` `{ from, name, color }` | **Só para o alvo**: toca o som e mostra o aviso de chamada. |
 | `player:knocked` `{ id, by, durationMs }` | Um jogador caiu após uma pancada (todos veem a animação). |
+| `player:pooped` `{ id, poopId, x, z, durationMs }` | Um jogador agachou e deixou um bolo no chão (todos veem). |
+| `poop:removed` `{ id }` | O bolo expirou após 20s e foi removido do chão. |
 | `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela. |
 | `player:force-mute` `{ by }` | Só para o alvo: desligue sua faixa de áudio (alguém silenciou seu mic). |
 | `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador. |
