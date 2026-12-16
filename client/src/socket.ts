@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client'
+import { playCallSound } from './media/callSound'
 import { useGameStore } from './store'
 
 /**
@@ -129,12 +130,23 @@ export function sendSeat(
   socket.emit('player:sit', { seatId, x, z, rotation })
 }
 
+// Cooldown local alinhado ao do servidor (evita som repetido em cliques rápidos).
+let lastCallAt = 0
+
 /**
- * Acena para um jogador específico: o avatar faz o aceno para todos e apenas
- * o jogador escolhido recebe o som/aviso de chamada.
+ * Acena para um jogador específico: o avatar faz o aceno para todos; quem
+ * acenou e o jogador escolhido ouvem o som de chamada, mas só o escolhido
+ * recebe o aviso visual.
  */
 export function callPlayer(targetId: string) {
   if (!socket.connected || !targetId) return
+
+  const now = Date.now()
+  if (now - lastCallAt < 1500) return
+  lastCallAt = now
+
+  // O autor do aceno também escuta o som, na hora do clique.
+  playCallSound()
   socket.emit('player:call', { targetId })
 }
 
