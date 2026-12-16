@@ -8,12 +8,12 @@ import { COLORS, FLOOR_SIZE, ZONES } from '../game/world'
 import type { Zone } from '../types'
 
 /**
- * Registra o clique no piso como destino de caminhada.
+ * Registra o duplo clique no piso como destino de caminhada.
  * `event.delta` é a distância (em pixels) que o ponteiro andou entre o
  * pointerdown e o pointerup. Usamos isso para diferenciar clique de pequenos
  * arrastos (ex.: durante o zoom) — um clique de verdade não move o personagem.
  */
-function handleFloorClick(event: ThreeEvent<MouseEvent>) {
+function handleFloorDoubleClick(event: ThreeEvent<MouseEvent>) {
   if (event.delta > 6) return
   const point = findWalkablePoint(event.point.x, event.point.z)
   if (point) {
@@ -119,7 +119,7 @@ export function Ground() {
       <mesh
         position={[0, -0.1, 0]}
         receiveShadow
-        onClick={handleFloorClick}
+        onDoubleClick={handleFloorDoubleClick}
       >
         <boxGeometry args={[FLOOR_SIZE, 0.2, FLOOR_SIZE]} />
         <meshStandardMaterial

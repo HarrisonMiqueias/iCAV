@@ -5,7 +5,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - Piso 40×40 em grade e câmera **ortográfica isométrica** (Three.js + React Three Fiber).
 - **Zonas privadas** demarcadas (Sala de Reunião e Área de Café) e paredes com colisão.
 - **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada. Na tela de entrada você escolhe o **personagem** (masculino/feminino), que muda cabelo e proporções do avatar — a escolha fica salva no navegador.
-- Movimento por **WASD/setas** e **clique no chão** (com deslize em paredes e rotação suave).
+- Movimento por **WASD/setas** e **duplo clique no chão** (com deslize em paredes e rotação suave).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.
