@@ -229,6 +229,7 @@ export function LocalPlayer({ id }: { id: string }) {
           seed={id}
           gender={player.gender}
           seated={Boolean(player.seatId)}
+          waving={Boolean(player.waving)}
         />
         <NameTag
           name={player.name}

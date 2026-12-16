@@ -39,6 +39,9 @@ const MAX_NAME_LENGTH = 18
 /** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
 const CHAT_COOLDOWN_MS = 350
 
+/** Intervalo mínimo entre acenos/chamadas de um mesmo jogador (anti-spam). */
+const WAVE_COOLDOWN_MS = 1500
+
 /**
  * Carência entre a queda do socket e o anúncio de saída no chat. Se a página
  * reconectar nesse intervalo, o assento é retomado sem mensagens (evita que
@@ -494,6 +497,34 @@ io.on('connection', (socket) => {
       x: player.x,
       z: player.z,
       rotation: player.rotation,
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // ACENAR / CHAMAR UM JOGADOR
+  // O avatar do autor acena para todos, mas o som/aviso de chamada vai apenas
+  // para o jogador escolhido (`io.to(targetId)`).
+  // -------------------------------------------------------------------------
+  socket.on('player:call', (payload) => {
+    const player = players.get(socket.id)
+    if (!player) return
+
+    const targetId =
+      typeof payload?.targetId === 'string' ? payload.targetId : ''
+    if (!targetId || targetId === socket.id) return
+
+    const target = players.get(targetId)
+    if (!target) return
+
+    const now = Date.now()
+    if (now - (socket.data.lastCallAt ?? 0) < WAVE_COOLDOWN_MS) return
+    socket.data.lastCallAt = now
+
+    io.emit('player:waved', { id: player.id, targetId: target.id })
+    io.to(target.id).emit('player:called', {
+      from: player.id,
+      name: player.name,
+      color: player.color,
     })
   })
 

@@ -96,6 +96,7 @@ export function RemotePlayer({ id }: { id: string }) {
         seed={id}
         gender={player.gender}
         seated={Boolean(findSeat(player.seatId))}
+        waving={Boolean(player.waving)}
       />
       <NameTag
         name={player.name}

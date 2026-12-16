@@ -129,6 +129,15 @@ export function sendSeat(
   socket.emit('player:sit', { seatId, x, z, rotation })
 }
 
+/**
+ * Acena para um jogador específico: o avatar faz o aceno para todos e apenas
+ * o jogador escolhido recebe o som/aviso de chamada.
+ */
+export function callPlayer(targetId: string) {
+  if (!socket.connected || !targetId) return
+  socket.emit('player:call', { targetId })
+}
+
 /** Atualiza o estado de mic/câmera/tela no servidor (a mídia vai via WebRTC). */
 export function sendMediaState(
   micOn: boolean,

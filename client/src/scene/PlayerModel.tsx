@@ -22,6 +22,8 @@ interface PlayerModelProps {
   gender?: Gender
   /** true enquanto o avatar está sentado em uma cadeira/sofá/banqueta. */
   seated?: boolean
+  /** true enquanto o avatar está acenando para chamar alguém. */
+  waving?: boolean
 }
 
 /** Estilos de camisa disponíveis. */
@@ -74,6 +76,7 @@ export function PlayerModel({
   seed,
   gender = 'male',
   seated = false,
+  waving = false,
 }: PlayerModelProps) {
   // Referências das partes animadas
   const bodyRef = useRef<THREE.Group>(null!)
@@ -88,6 +91,7 @@ export function PlayerModel({
   const phase = useRef(0)
   const amplitude = useRef(0)
   const sitAmount = useRef(0)
+  const waveAmount = useRef(0)
 
   // Proporções: o avatar feminino é um pouco mais estreito (ombros, tronco e
   // pernas). A altura é a mesma para não mudar a leitura do mundo isométrico.
@@ -144,14 +148,24 @@ export function PlayerModel({
     const sit = sitAmount.current
     const stand = 1 - sit
 
+    // Transição suave do aceno.
+    waveAmount.current +=
+      ((waving ? 1 : 0) - waveAmount.current) * Math.min(1, dt * 12)
+    const wave = waveAmount.current
+
     const swing = Math.sin(phase.current) * 0.62 * amplitude.current
 
-    // Braços e pernas alternados (sentado: coxas para frente e joelhos dobrados)
+    // Braços e pernas alternados (sentado: coxas para frente e joelhos dobrados;
+    // acenando: braço direito levantado balançando).
     if (leftArmRef.current) {
-      leftArmRef.current.rotation.x = swing * stand - 0.35 * sit
+      leftArmRef.current.rotation.x = (swing * stand - 0.35 * sit) * (1 - wave)
     }
     if (rightArmRef.current) {
-      rightArmRef.current.rotation.x = -swing * stand - 0.35 * sit
+      rightArmRef.current.rotation.x =
+        (-swing * stand - 0.35 * sit) * (1 - wave)
+      rightArmRef.current.rotation.z =
+        wave *
+        (2.35 + Math.sin(state.clock.elapsedTime * 13) * 0.38)
     }
     if (leftLegRef.current) {
       leftLegRef.current.rotation.x = -swing * stand - (Math.PI / 2) * sit

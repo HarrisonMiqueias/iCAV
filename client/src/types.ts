@@ -24,6 +24,8 @@ export interface PlayerState {
   screenOn: boolean
   /** Assento ocupado pelo jogador (null/ausente quando está de pé). */
   seatId?: string | null
+  /** true enquanto o avatar está acenando (estado local, não persistido). */
+  waving?: boolean
 }
 
 /** Mensagem exibida no chat lateral. */

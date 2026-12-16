@@ -7,6 +7,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada. Na tela de entrada você escolhe o **personagem** (masculino/feminino), que muda cabelo e proporções do avatar — a escolha fica salva no navegador.
 - Movimento por **WASD/setas** e **duplo clique no chão** (com deslize em paredes e rotação suave).
 - **Sentar em cadeiras, sofás e banquetas** com **F** (F novamente, ou andar, levanta). O assento ocupado fica sincronizado entre os jogadores.
+- **Acenar/chamar um jogador** pelo botão de mão na lista “Conectado com” (ao lado do volume dele): o avatar acena para todos e **só o jogador chamado** recebe o som e o aviso de chamada.
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.
@@ -147,6 +148,7 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 | `player:join` `{ name, clientId, gender, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
 | `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
 | `player:sit` `{ seatId, x, z, rotation }` | Sentou/levantou (`seatId: null` quando de pé); servidor repassa aos demais. |
+| `player:call` `{ targetId }` | Acena para um jogador específico (com cooldown de 1,5s). |
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
 | `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **para todos**. |
 | `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
@@ -160,6 +162,8 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 | `player:rejoined` `{ previousId, player }` | O mesmo jogador reconectou; só o id do socket mudou (sem mensagem no chat). |
 | `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |
 | `player:seated` `{ id, seatId, x, z, rotation }` | Outro jogador sentou/levantou. |
+| `player:waved` `{ id, targetId }` | Um jogador acenou (todos veem a animação). |
+| `player:called` `{ from, name, color }` | **Só para o alvo**: toca o som e mostra o aviso de chamada. |
 | `player:media` `{ id, micOn, camOn, screenOn }` | Mudança de mic/câmera/tela. |
 | `player:force-mute` `{ by }` | Só para o alvo: desligue sua faixa de áudio (alguém silenciou seu mic). |
 | `rtc:signal` `{ from, data }` | Sinal WebRTC de outro jogador. |

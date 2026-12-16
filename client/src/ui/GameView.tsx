@@ -4,6 +4,7 @@ import { useWebRTC } from '../media/useWebRTC'
 import { AltitudeBackdrop } from '../scene/AltitudeBackdrop'
 import { GameCanvas } from '../scene/GameCanvas'
 import { BottomBar } from './BottomBar'
+import { CallNotice } from './CallNotice'
 import { CameraDock } from './CameraDock'
 import { ChatPanel } from './ChatPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
@@ -27,6 +28,7 @@ export function GameView() {
       <AltitudeBackdrop />
       <GameCanvas />
       <RoomHud />
+      <CallNotice />
       <SeatHint />
       <ConnectionsPanel />
       <CameraDock />

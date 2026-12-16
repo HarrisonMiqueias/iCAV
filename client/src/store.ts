@@ -56,6 +56,8 @@ interface GameStore {
   screenOn: boolean
   /** Mensagem de erro exibida na tela inicial. */
   error: string | null
+  /** Aviso de chamada recebida (só o jogador chamado vê). */
+  callNotice: { id: number; name: string; color?: string } | null
 
   // ---- ações -------------------------------------------------------------
   setStatus: (status: GameStatus) => void
@@ -73,6 +75,10 @@ interface GameStore {
     rotation: number
   ) => void
   setNearSeat: (seatId: string | null) => void
+  setPlayerWaving: (id: string, waving: boolean) => void
+  setCallNotice: (
+    notice: { id: number; name: string; color?: string } | null
+  ) => void
   applyMedia: (
     id: string,
     micOn: boolean,
@@ -115,6 +121,7 @@ export const useGameStore = create<GameStore>((set) => ({
   camOn: true,
   screenOn: false,
   error: null,
+  callNotice: null,
 
   setStatus: (status) => set({ status }),
   setSelfName: (selfName) => set({ selfName }),
@@ -175,6 +182,7 @@ export const useGameStore = create<GameStore>((set) => ({
         connections: [],
         selfZone: null,
         nearSeatId: null,
+        callNotice: null,
       }
     }),
 
@@ -222,6 +230,21 @@ export const useGameStore = create<GameStore>((set) => ({
       if (state.nearSeatId === nearSeatId) return {}
       return { nearSeatId }
     }),
+
+  setPlayerWaving: (id, waving) =>
+    set((state) => {
+      const player = state.players[id]
+      if (!player) return {}
+      if (Boolean(player.waving) === waving) return {}
+      return {
+        players: {
+          ...state.players,
+          [id]: { ...player, waving },
+        },
+      }
+    }),
+
+  setCallNotice: (callNotice) => set({ callNotice }),
 
   applyMedia: (id, micOn, camOn, screenOn) =>
     set((state) => {
@@ -354,5 +377,6 @@ export const useGameStore = create<GameStore>((set) => ({
       unread: 0,
       screenOn: false,
       error: null,
+      callNotice: null,
     }),
 }))

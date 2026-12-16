@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { localState } from '../game/localState'
+import { triggerWave } from '../game/wave'
+import { playCallSound } from '../media/callSound'
 import { setMicEnabled } from '../media/webrtc'
 import { CLIENT_ID, socket, SERVER_URL } from '../socket'
 import { useGameStore } from '../store'
@@ -73,6 +75,29 @@ export function useSocketBridge() {
           Number(payload.z),
           Number(payload.rotation)
         )
+    }
+
+    const onPlayerWaved = (payload: { id: string; targetId?: string }) => {
+      if (!payload?.id) return
+      triggerWave(payload.id)
+    }
+
+    /**
+     * Só chega ao jogador chamado (o servidor envia com `io.to(targetId)`).
+     * Aqui toca o som e aparece o aviso "Fulano está te chamando".
+     */
+    const onPlayerCalled = (payload: {
+      from: string
+      name: string
+      color?: string
+    }) => {
+      if (!payload?.name) return
+      playCallSound()
+      useGameStore.getState().setCallNotice({
+        id: Date.now(),
+        name: payload.name,
+        color: payload.color,
+      })
     }
 
     const onPlayerMedia = (payload: {
@@ -152,6 +177,8 @@ export function useSocketBridge() {
     socket.on('player:rejoined', onPlayerRejoined)
     socket.on('player:moved', onPlayerMoved)
     socket.on('player:seated', onPlayerSeated)
+    socket.on('player:waved', onPlayerWaved)
+    socket.on('player:called', onPlayerCalled)
     socket.on('player:media', onPlayerMedia)
     socket.on('player:force-mute', onForcedMute)
     socket.on('player:left', onPlayerLeft)
@@ -167,6 +194,8 @@ export function useSocketBridge() {
       socket.off('player:rejoined', onPlayerRejoined)
       socket.off('player:moved', onPlayerMoved)
       socket.off('player:seated', onPlayerSeated)
+      socket.off('player:waved', onPlayerWaved)
+      socket.off('player:called', onPlayerCalled)
       socket.off('player:media', onPlayerMedia)
       socket.off('player:force-mute', onForcedMute)
       socket.off('player:left', onPlayerLeft)

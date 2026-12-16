@@ -105,6 +105,17 @@ export function VolumeOffIcon({ className = 'h-4 w-4' }: IconProps) {
   )
 }
 
+export function WaveIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M7.5 12V6.5a1.5 1.5 0 0 1 3 0v4" />
+      <path d="M10.5 10V4.8a1.5 1.5 0 0 1 3 0V10" />
+      <path d="M13.5 10V5.6a1.5 1.5 0 0 1 3 0V11" />
+      <path d="M16.5 11V8a1.5 1.5 0 0 1 3 0v5.6c0 3.7-2.4 6.4-6 6.4h-1.1c-2 0-3.4-.8-4.6-2.4l-3.3-4.3a1.6 1.6 0 0 1 2.5-2l1.5 1.6" />
+    </svg>
+  )
+}
+
 export function SendIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
