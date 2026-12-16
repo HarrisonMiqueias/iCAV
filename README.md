@@ -7,7 +7,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Avatares blocky** (cabeça, tronco, braços, pernas) com etiqueta de nome e animação de caminhada. Na tela de entrada você escolhe o **personagem** (masculino/feminino), que muda cabelo e proporções do avatar — a escolha fica salva no navegador.
 - Movimento por **WASD/setas** e **duplo clique no chão** (com deslize em paredes e rotação suave).
 - **Sentar em cadeiras, sofás e banquetas** com **F** (F novamente, ou andar, levanta). O assento ocupado fica sincronizado entre os jogadores.
-- **Acenar/chamar um jogador** pelo botão de mão na lista “Conectado com” (ao lado do volume dele): o avatar acena para todos e **só o jogador chamado** recebe o som e o aviso de chamada.
+- **Acenar/chamar qualquer jogador da sala** (mesmo longe ou em outra zona) pela lista de **Participantes no chat**: o avatar acena para todos, **só o jogador chamado** recebe o som e o aviso de chamada, e o aceno fica registrado no histórico do chat (“Fulano acenou para Ciclano 👋”).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.

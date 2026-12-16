@@ -4,7 +4,7 @@ import {
   resolvePlayerVolume,
   useMediaStore,
 } from '../media/mediaStore'
-import { callPlayer, forceMutePlayer } from '../socket'
+import { forceMutePlayer } from '../socket'
 import { useGameStore } from '../store'
 import {
   MicIcon,
@@ -12,7 +12,6 @@ import {
   SignalIcon,
   VolumeIcon,
   VolumeOffIcon,
-  WaveIcon,
 } from './Icons'
 
 /**
@@ -27,8 +26,6 @@ import {
  *  só é liberado para quem aparece nesta lista.
  *
  *  Cada linha também tem:
- *   - um botão de acenar/chamar: o seu avatar acena e **só o jogador
- *     escolhido** recebe o som e o aviso de chamada;
  *   - um slider de volume individual e um botão de alto-falante que muta o
  *     jogador **só para você** (volume local, restaura ao desmutar);
  *   - um botão de microfone que desliga o mic dele **para todos** (o servidor
@@ -130,16 +127,6 @@ export function ConnectionsPanel() {
                 </div>
 
                 <div className="mt-1 flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => callPlayer(connection.id)}
-                    aria-label={`Acenar e chamar ${connection.name}`}
-                    title={`Acenar e chamar ${connection.name} (só ele recebe o som)`}
-                    className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-sky-100 text-sky-700 transition hover:bg-sky-200"
-                  >
-                    <WaveIcon className="h-3.5 w-3.5" />
-                  </button>
-
                   <button
                     type="button"
                     onClick={() =>

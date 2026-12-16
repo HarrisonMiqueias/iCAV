@@ -526,6 +526,12 @@ io.on('connection', (socket) => {
       name: player.name,
       color: player.color,
     })
+
+    // Registra no histórico do chat quem acenou e para quem.
+    io.emit(
+      'chat:message',
+      systemMessage(`${player.name} acenou para ${target.name} 👋`)
+    )
   })
 
   // -------------------------------------------------------------------------
