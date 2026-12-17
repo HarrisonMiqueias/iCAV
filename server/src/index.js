@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  eCAV - Servidor de presença/multiplayer
+ *  iCAV - Servidor de presença/multiplayer
  * ============================================================================
  *  Responsabilidades deste arquivo:
  *   1. Subir um servidor HTTP (Express) apenas para health-check/boas-vindas.
@@ -355,7 +355,7 @@ function roomCount() {
 
 app.get('/', (_req, res) => {
   res.json({
-    name: 'eCAV server',
+    name: 'iCAV server',
     status: 'online',
     players: players.size,
     rooms: roomCount(),
@@ -941,7 +941,7 @@ io.on('connection', (socket) => {
 // ---------------------------------------------------------------------------
 httpServer.listen(PORT, () => {
   console.log('')
-  console.log('  eCAV server')
+  console.log('  iCAV server')
   console.log(`  HTTP/Socket.io: http://localhost:${PORT}`)
   console.log(`  Health check : http://localhost:${PORT}/health`)
   console.log('')

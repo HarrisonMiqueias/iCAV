@@ -120,7 +120,7 @@ export function JoinScreen() {
         <div className="mb-6 flex flex-col items-center text-center">
           <Logo className="h-12 w-12" />
           <h1 className="mt-4 text-3xl font-black tracking-tight text-stone-900">
-            e<span className="text-amber-600">CAV</span>
+            i<span className="text-amber-600">CAV</span>
           </h1>
           <p className="mt-1.5 text-sm text-stone-500">
             Seu escritório virtual isométrico

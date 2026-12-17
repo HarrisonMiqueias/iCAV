@@ -1,4 +1,4 @@
-# Blueprint do Render para o servidor Socket.io do eCAV.
+# Blueprint do Render para o servidor Socket.io do iCAV.
 #
 # O client (Vite) vai para a Vercel; este arquivo cria apenas o backend, que
 # precisa de uma conexão WebSocket persistente — algo que o Vercel Functions

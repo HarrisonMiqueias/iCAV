@@ -1,9 +1,9 @@
 {
-  "name": "echocav-server",
+  "name": "icav-server",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Servidor multiplayer (Express + Socket.io) do eCAV",
+  "description": "Servidor multiplayer (Express + Socket.io) do iCAV",
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch src/index.js",

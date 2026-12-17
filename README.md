@@ -1,4 +1,4 @@
-# eCAV — Escritório virtual isométrico (MVP)
+# iCAV — Escritório virtual isométrico (MVP)
 
 MVP de um escritório virtual inspirado no Gather, com:
 
@@ -75,7 +75,7 @@ npm run preview
 ## 3. Estrutura
 
 ```
-eCAV/
+iCAV/
 ├── render.yaml               # blueprint: deploy do servidor no Render
 ├── server/
 │   ├── package.json
