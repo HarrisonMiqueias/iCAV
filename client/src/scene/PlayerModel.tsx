@@ -41,6 +41,12 @@ const PANTS_COLORS = ['#46506b', '#3d3b3a', '#8a7757', '#5b4536'] as const
 const SHOE_COLORS = ['#37312d', '#e8e4da', '#6b4a33'] as const
 const TIE_COLORS = ['#7f1d2b', '#1f3a5f', '#2f5d46', '#3c2f2a'] as const
 const HAIR_COLORS = ['#2c211b', '#151312', '#5a3b26', '#7a4a2b', '#a9713d'] as const
+const MALE_HAIR_STYLES = ['short', 'side', 'spiky'] as const
+const FEMALE_HAIR_STYLES = ['long', 'bob', 'ponytail'] as const
+
+type HairStyle =
+  | (typeof MALE_HAIR_STYLES)[number]
+  | (typeof FEMALE_HAIR_STYLES)[number]
 
 /** Peças fixas do visual (compartilhadas por todas as variações). */
 const OUTFIT = {
@@ -48,6 +54,38 @@ const OUTFIT = {
   collar: '#f3ead8',
   belt: '#4a3a2b',
   buckle: '#c9a24a',
+}
+
+interface HairBlockProps {
+  args: [number, number, number]
+  position: [number, number, number]
+  color: string
+  radius?: number
+  rotation?: [number, number, number]
+  castShadow?: boolean
+}
+
+/** Bloco de cabelo arredondado: mantém o estilo low-poly em todas as peças. */
+function HairBlock({
+  args,
+  position,
+  color,
+  radius = 0.05,
+  rotation,
+  castShadow = false,
+}: HairBlockProps) {
+  return (
+    <RoundedBox
+      args={args}
+      radius={radius}
+      smoothness={4}
+      position={position}
+      rotation={rotation}
+      castShadow={castShadow}
+    >
+      <meshStandardMaterial color={color} roughness={0.62} />
+    </RoundedBox>
+  )
 }
 
 /**
@@ -134,14 +172,16 @@ export function PlayerModel({
    */
   const outfit = useMemo(() => {
     const hash = hashString(seed || color)
+    const hairStyles = female ? FEMALE_HAIR_STYLES : MALE_HAIR_STYLES
     return {
       shirt: SHIRT_STYLES[hash % SHIRT_STYLES.length],
       pants: PANTS_COLORS[(hash >>> 3) % PANTS_COLORS.length],
       shoe: SHOE_COLORS[(hash >>> 6) % SHOE_COLORS.length],
       tie: TIE_COLORS[(hash >>> 9) % TIE_COLORS.length],
       hair: HAIR_COLORS[(hash >>> 12) % HAIR_COLORS.length],
+      hairStyle: hairStyles[(hash >>> 15) % hairStyles.length] as HairStyle,
     }
-  }, [seed, color])
+  }, [seed, color, female])
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -240,53 +280,38 @@ export function PlayerModel({
       <group ref={ref} position={[side * shoulderX, 1, 0]}>
         {shortSleeve ? (
           <>
-            {/* Manga curta */}
-            <RoundedBox
-              args={[0.165, 0.17, 0.21]}
-              radius={0.07}
-              smoothness={4}
-              position={[0, -0.085, 0]}
-              castShadow
-            >
+            {/* Manga curta: cápsula dá um ombro/braço arredondado */}
+            <mesh position={[0, -0.085, 0]} scale={[1, 1, 1.2]} castShadow>
+              <capsuleGeometry args={[0.083, 0.004, 6, 16]} />
               <meshStandardMaterial color={palette.base} roughness={0.68} />
-            </RoundedBox>
+            </mesh>
 
             {/* Antebraço (pele/parte de baixo) */}
-            <RoundedBox
-              args={[0.13, 0.22, 0.17]}
-              radius={0.06}
-              smoothness={4}
-              position={[0, -0.27, 0]}
-              castShadow
-            >
+            <mesh position={[0, -0.27, 0]} scale={[1, 1, 1.3]} castShadow>
+              <capsuleGeometry args={[0.065, 0.09, 6, 16]} />
               <meshStandardMaterial color={palette.dark} roughness={0.75} />
-            </RoundedBox>
+            </mesh>
           </>
         ) : (
           <>
-            {/* Manga comprida */}
-            <RoundedBox
-              args={[0.15, 0.34, 0.2]}
-              radius={0.07}
-              smoothness={4}
-              position={[0, -0.17, 0]}
-              castShadow
-            >
+            {/* Manga comprida: cápsula acompanha o braço sem cantos retos */}
+            <mesh position={[0, -0.17, 0]} scale={[1, 1, 1.33]} castShadow>
+              <capsuleGeometry args={[0.075, 0.19, 6, 16]} />
               <meshStandardMaterial color={palette.base} roughness={0.68} />
-            </RoundedBox>
+            </mesh>
 
             {/* Punho: claro na camisa social, escuro no moletom */}
-            <RoundedBox
-              args={[0.16, 0.05, 0.21]}
-              radius={0.02}
-              smoothness={3}
+            <mesh
               position={[0, -0.345, 0]}
+              scale={[0.08, 1, 0.105]}
+              castShadow
             >
+              <cylinderGeometry args={[1, 1, 0.05, 20]} />
               <meshStandardMaterial
                 color={outfit.shirt === 'social' ? OUTFIT.collar : palette.dark}
                 roughness={0.6}
               />
-            </RoundedBox>
+            </mesh>
           </>
         )}
 
@@ -336,14 +361,15 @@ export function PlayerModel({
           >
             <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
           </RoundedBox>
-          <RoundedBox
-            args={[0.22, 0.035, 0.31]}
-            radius={0.017}
-            smoothness={3}
+          <mesh
             position={[0, -0.237, 0.025]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[1.57, 1, 0.25]}
+            castShadow
           >
+            <capsuleGeometry args={[0.07, 0.17, 6, 20]} />
             <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
-          </RoundedBox>
+          </mesh>
         </group>
       </group>
 
@@ -379,14 +405,15 @@ export function PlayerModel({
           >
             <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
           </RoundedBox>
-          <RoundedBox
-            args={[0.22, 0.035, 0.31]}
-            radius={0.017}
-            smoothness={3}
+          <mesh
             position={[0, -0.237, 0.025]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[1.57, 1, 0.25]}
+            castShadow
           >
+            <capsuleGeometry args={[0.07, 0.17, 6, 20]} />
             <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
-          </RoundedBox>
+          </mesh>
         </group>
       </group>
 
@@ -440,20 +467,20 @@ export function PlayerModel({
             <meshStandardMaterial color={outfit.tie} roughness={0.5} />
           </RoundedBox>
 
-          {/* Cinto com fivela */}
-          <RoundedBox
-            args={[torsoW + 0.02, 0.07, torsoD + 0.02]}
-            radius={0.03}
-            smoothness={3}
+          {/* Cinto com fivela: anel elíptico que acompanha o tronco */}
+          <mesh
             position={[0, 0.515, 0]}
+            scale={[torsoW / 2 + 0.012, 1, torsoD / 2 + 0.012]}
+            castShadow
           >
+            <cylinderGeometry args={[1, 1, 0.055, 24]} />
             <meshStandardMaterial color={OUTFIT.belt} roughness={0.6} />
-          </RoundedBox>
+          </mesh>
           <RoundedBox
-            args={[0.09, 0.055, 0.03]}
-            radius={0.01}
-            smoothness={2}
-            position={[0, 0.515, front + 0.013]}
+            args={[0.085, 0.05, 0.028]}
+            radius={0.018}
+            smoothness={3}
+            position={[0, 0.515, front + 0.014]}
           >
             <meshStandardMaterial
               color={OUTFIT.buckle}
@@ -556,72 +583,195 @@ export function PlayerModel({
       {/* ---------------------------------------------------------------- */}
       {female ? (
         <>
-          {/* Topo/chapéu de cabelo */}
-          <RoundedBox
-            args={[0.46, 0.16, 0.47]}
-            radius={0.07}
-            smoothness={4}
-            position={[0, 1.45, -0.02]}
+          {/* Topo do cabelo: base comum a todos os estilos femininos */}
+          <HairBlock
+            args={[0.43, 0.14, 0.43]}
+            radius={0.055}
+            position={[0, 1.455, -0.005]}
+            color={outfit.hair}
             castShadow
-          >
-            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
-          </RoundedBox>
+          />
 
           {/* Franja curta sobre a testa */}
-          <RoundedBox
-            args={[0.44, 0.1, 0.1]}
-            radius={0.04}
-            smoothness={4}
-            position={[0, 1.47, 0.17]}
-          >
-            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
-          </RoundedBox>
+          <HairBlock
+            args={[0.39, 0.085, 0.07]}
+            radius={0.03}
+            position={[0, 1.475, 0.185]}
+            color={outfit.hair}
+          />
 
-          {/* Cabelo comprido caindo atrás, até os ombros */}
-          <RoundedBox
-            args={[0.5, 0.62, 0.16]}
-            radius={0.08}
-            smoothness={4}
-            position={[0, 1.16, -0.225]}
-            castShadow
-          >
-            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
-          </RoundedBox>
+          {outfit.hairStyle === 'long' && (
+            <>
+              {/* Cabelo comprido caindo atrás, até os ombros */}
+              <HairBlock
+                args={[0.44, 0.52, 0.1]}
+                radius={0.05}
+                position={[0, 1.22, -0.2]}
+                color={outfit.hair}
+                castShadow
+              />
 
-          {/* Mechas laterais emoldurando o rosto */}
-          {[-0.2, 0.2].map((x) => (
-            <RoundedBox
-              key={x}
-              args={[0.1, 0.42, 0.16]}
-              radius={0.05}
-              smoothness={4}
-              position={[x, 1.24, -0.03]}
-              castShadow
-            >
-              <meshStandardMaterial color={outfit.hair} roughness={0.62} />
-            </RoundedBox>
-          ))}
+              {/* Mechas laterais emoldurando o rosto */}
+              {[-0.195, 0.195].map((x) => (
+                <HairBlock
+                  key={x}
+                  args={[0.08, 0.36, 0.12]}
+                  radius={0.04}
+                  position={[x, 1.25, 0.01]}
+                  color={outfit.hair}
+                  castShadow
+                />
+              ))}
+            </>
+          )}
+
+          {outfit.hairStyle === 'bob' && (
+            <>
+              {/* Chanel curto na altura do queixo */}
+              <HairBlock
+                args={[0.44, 0.3, 0.1]}
+                radius={0.05}
+                position={[0, 1.31, -0.2]}
+                color={outfit.hair}
+                castShadow
+              />
+
+              {/* Mechas laterais mais curtas, acompanhando o rosto */}
+              {[-0.195, 0.195].map((x) => (
+                <HairBlock
+                  key={x}
+                  args={[0.08, 0.28, 0.12]}
+                  radius={0.04}
+                  position={[x, 1.31, 0.01]}
+                  color={outfit.hair}
+                  castShadow
+                />
+              ))}
+            </>
+          )}
+
+          {outfit.hairStyle === 'ponytail' && (
+            <>
+              {/* Nuca com volume, presa atrás */}
+              <HairBlock
+                args={[0.43, 0.22, 0.09]}
+                radius={0.045}
+                position={[0, 1.37, -0.195]}
+                color={outfit.hair}
+                castShadow
+              />
+
+              {/* Rabo de cavalo */}
+              <HairBlock
+                args={[0.12, 0.28, 0.12]}
+                radius={0.055}
+                position={[0, 1.21, -0.3]}
+                rotation={[-0.18, 0, 0]}
+                color={outfit.hair}
+                castShadow
+              />
+
+              {/* Elástico do rabo de cavalo */}
+              <HairBlock
+                args={[0.11, 0.04, 0.11]}
+                radius={0.02}
+                position={[0, 1.38, -0.25]}
+                color={outfit.hair}
+              />
+            </>
+          )}
         </>
       ) : (
         <>
-          {/* Corte curto: topo + nuca */}
-          <RoundedBox
-            args={[0.44, 0.14, 0.45]}
-            radius={0.06}
-            smoothness={4}
-            position={[0, 1.455, -0.01]}
-            castShadow
-          >
-            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
-          </RoundedBox>
-          <RoundedBox
-            args={[0.44, 0.2, 0.08]}
-            radius={0.03}
-            smoothness={4}
-            position={[0, 1.36, -0.225]}
-          >
-            <meshStandardMaterial color={outfit.hair} roughness={0.62} />
-          </RoundedBox>
+          {outfit.hairStyle === 'short' && (
+            <>
+              {/* Corte curto: topo + nuca */}
+              <HairBlock
+                args={[0.43, 0.13, 0.43]}
+                radius={0.05}
+                position={[0, 1.455, -0.005]}
+                color={outfit.hair}
+                castShadow
+              />
+              <HairBlock
+                args={[0.42, 0.17, 0.06]}
+                radius={0.025}
+                position={[0, 1.37, -0.195]}
+                color={outfit.hair}
+              />
+            </>
+          )}
+
+          {outfit.hairStyle === 'side' && (
+            <>
+              {/* Topo com repartição lateral */}
+              <HairBlock
+                args={[0.44, 0.14, 0.44]}
+                radius={0.055}
+                position={[0, 1.455, -0.005]}
+                color={outfit.hair}
+                castShadow
+              />
+              <HairBlock
+                args={[0.28, 0.08, 0.08]}
+                radius={0.03}
+                position={[0.04, 1.48, 0.19]}
+                rotation={[0, 0, 0.08]}
+                color={outfit.hair}
+              />
+              <HairBlock
+                args={[0.42, 0.16, 0.06]}
+                radius={0.025}
+                position={[0, 1.37, -0.195]}
+                color={outfit.hair}
+              />
+            </>
+          )}
+
+          {outfit.hairStyle === 'spiky' && (
+            <>
+              {/* Base curta + pontas levantadas */}
+              <HairBlock
+                args={[0.43, 0.12, 0.43]}
+                radius={0.05}
+                position={[0, 1.46, -0.005]}
+                color={outfit.hair}
+                castShadow
+              />
+              {[
+                { x: -0.1, y: 1.52, z: -0.01, rot: -0.18 },
+                { x: 0, y: 1.54, z: -0.02, rot: 0 },
+                { x: 0.1, y: 1.52, z: -0.01, rot: 0.18 },
+              ].map(({ x, y, z, rot }) => (
+                <HairBlock
+                  key={x}
+                  args={[0.1, 0.13, 0.18]}
+                  radius={0.035}
+                  position={[x, y, z]}
+                  rotation={[0, 0, rot]}
+                  color={outfit.hair}
+                  castShadow
+                />
+              ))}
+              <HairBlock
+                args={[0.42, 0.16, 0.06]}
+                radius={0.025}
+                position={[0, 1.37, -0.195]}
+                color={outfit.hair}
+              />
+            </>
+          )}
+
+          {/* Costeletas: acabam de emoldurar o rosto em todos os cortes */}
+          {[-0.198, 0.198].map((x) => (
+            <HairBlock
+              key={x}
+              args={[0.04, 0.1, 0.05]}
+              radius={0.015}
+              position={[x, 1.36, 0.06]}
+              color={outfit.hair}
+            />
+          ))}
         </>
       )}
 
