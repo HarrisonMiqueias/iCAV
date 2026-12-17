@@ -6,8 +6,49 @@ import { triggerWave } from '../game/wave'
 import { playCallSound } from '../media/callSound'
 import { setMicEnabled } from '../media/webrtc'
 import { CLIENT_ID, socket, SERVER_URL } from '../socket'
-import { useGameStore } from '../store'
+import { roomLabel, useGameStore } from '../store'
 import type { ChatMessage, PlayerState } from '../types'
+
+interface PasswordCredentialLike {
+  id: string
+  password: string
+  name?: string
+}
+
+interface PasswordCredentialConstructor {
+  new (data: PasswordCredentialLike): Credential
+}
+
+/**
+ * Pede ao gerenciador de senhas do navegador para salvar as credenciais da
+ * sala. Necessário em logins SPA (sem navegação/recarregamento), como no
+ * Opera GX, que só abriria o aviso de salvar com a Credential Management API.
+ */
+function offerToSaveRoomPassword(username: string, password: string, room: string) {
+  if (!password || typeof window === 'undefined' || !window.isSecureContext) {
+    return
+  }
+
+  const Ctor = (
+    window as unknown as { PasswordCredential?: PasswordCredentialConstructor }
+  ).PasswordCredential
+  const credentials = navigator.credentials
+
+  if (!Ctor || !credentials || typeof credentials.store !== 'function') return
+
+  try {
+    const credential = new Ctor({
+      id: username,
+      password,
+      name: `iCAV · ${roomLabel(room)}`,
+    })
+    void credentials.store(credential).catch(() => {
+      /* usuário cancelou ou o navegador não suporta: segue sem salvar */
+    })
+  } catch {
+    /* API indisponível ou contexto inválido: não bloqueia a entrada */
+  }
+}
 
 interface InitPayload {
   self: PlayerState
@@ -37,6 +78,17 @@ export function useSocketBridge() {
       if (!payload?.self) return
       const store = useGameStore.getState()
       const players = payload.players ?? []
+
+      // Entrada nova (não reconexão) em sala com senha: oferece salvar no
+      // gerenciador de senhas do navegador.
+      if (store.status !== 'online' && store.selfRoomPassword) {
+        offerToSaveRoomPassword(
+          store.selfName,
+          store.selfRoomPassword,
+          payload.room ?? store.selfRoom
+        )
+      }
+
       store.enterRoom(payload.self, players, payload.room)
       // Retoma quedas em andamento (ex.: quem entrou no meio dos 5 segundos).
       for (const player of players) {
