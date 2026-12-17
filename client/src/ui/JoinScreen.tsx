@@ -127,7 +127,11 @@ export function JoinScreen() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="glass p-6 sm:p-7">
+        <form
+          onSubmit={handleSubmit}
+          autoComplete="on"
+          className="glass p-6 sm:p-7"
+        >
           {!secureContext && (
             <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[10px] leading-relaxed text-amber-800">
               Este endereço não é considerado seguro pelo navegador, então
@@ -149,7 +153,7 @@ export function JoinScreen() {
               id="player-name"
               type="text"
               autoFocus
-              autoComplete="off"
+              autoComplete="username"
               spellCheck={false}
               value={name}
               maxLength={MAX_NAME_LENGTH}
@@ -206,7 +210,7 @@ export function JoinScreen() {
               <input
                 id="room-password"
                 type="password"
-                autoComplete="off"
+                autoComplete="current-password"
                 value={password}
                 maxLength={64}
                 disabled={joining}
