@@ -201,6 +201,7 @@ export function useSocketBridge() {
         socket.emit('player:join', {
           name: store.selfName,
           room: store.selfRoom,
+          password: store.selfRoomPassword,
           clientId: CLIENT_ID,
           gender: store.selfGender,
           micOn: store.micOn,

@@ -1,5 +1,5 @@
 import { useSocketConnected } from '../hooks/useSocketConnected'
-import { useGameStore } from '../store'
+import { roomLabel, useGameStore } from '../store'
 import { PinIcon, UsersIcon } from './Icons'
 import { Logo } from './Logo'
 
@@ -25,7 +25,10 @@ export function RoomHud() {
               eCAV
             </h1>
             <p className="truncate text-[10px] leading-tight text-stone-500">
-              Sala: <span className="font-semibold text-stone-700">{room}</span>
+              Sala:{' '}
+              <span className="font-semibold text-stone-700">
+                {roomLabel(room)}
+              </span>
             </p>
           </div>
         </div>

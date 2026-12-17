@@ -59,7 +59,7 @@ export const socket = io(SERVER_URL, {
  * Se o socket ainda não estiver conectado (ex.: usuário clicou muito rápido),
  * aguardamos o evento `connect` para enviar o join.
  */
-export function joinRoom(name: string, room: string) {
+export function joinRoom(name: string, room: string, password: string) {
   const attempt = () => {
     const current = useGameStore.getState()
 
@@ -71,21 +71,30 @@ export function joinRoom(name: string, room: string) {
       {
         name,
         room,
+        password,
         clientId: CLIENT_ID,
         gender: current.selfGender,
         micOn: current.micOn,
         camOn: current.camOn,
         screenOn: current.screenOn,
       },
-      (err: unknown) => {
-        if (!err) return
+      (err: unknown, response?: { ok?: boolean; error?: string }) => {
         const store = useGameStore.getState()
-        if (store.status === 'joining') {
-          store.setError(
-            `Não foi possível entrar na sala (${SERVER_URL}). Se o servidor estiver hibernando no plano free do Render, aguarde ~1 minuto e tente novamente.`
-          )
+        if (store.status !== 'joining') return
+
+        // Recusa de negócio do servidor (sala inválida ou senha incorreta).
+        if (!err && response?.ok === false) {
+          store.setError(response.error ?? 'Não foi possível entrar na sala.')
           store.setStatus('idle')
+          return
         }
+
+        if (!err) return
+
+        store.setError(
+          `Não foi possível entrar na sala (${SERVER_URL}). Se o servidor estiver hibernando no plano free do Render, aguarde ~1 minuto e tente novamente.`
+        )
+        store.setStatus('idle')
       }
     )
   }

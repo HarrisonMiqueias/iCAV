@@ -36,9 +36,16 @@ const FLOOR_HALF = 20
 /** Nome máximo aceito (mesma regra do client). */
 const MAX_NAME_LENGTH = 18
 
-/** Nome máximo da sala e sala usada quando o campo fica vazio. */
-const MAX_ROOM_LENGTH = 32
-const DEFAULT_ROOM = 'principal'
+/**
+ * Salas fixas do app. Não há criação de salas: o cliente escolhe uma destas
+ * e o servidor valida o identificador e a senha (quando houver).
+ */
+const ROOMS = {
+  itarget: { name: 'Itarget', password: '1t4rg3t' },
+  convidados: { name: 'Convidados', password: null },
+}
+
+const DEFAULT_ROOM = 'convidados'
 
 /** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
 const CHAT_COOLDOWN_MS = 350
@@ -182,21 +189,30 @@ function publicPlayer(player) {
 }
 
 /**
- * Normaliza o nome da sala: remove caracteres de controle, colapsa espaços,
- * ignora maiúsculas/minúsculas e cai na sala padrão quando vazio.
- * Assim "Reunião", " reuniao " e "REUNIAO" entram no mesmo lugar.
+ * Resolve o identificador da sala escolhida. Aceita o id (`itarget`,
+ * `convidados`) ou o nome de exibição normalizado (`Itarget`, `Convidados`).
+ * Retorna null para qualquer sala que não exista (não há criação de salas).
  */
-function sanitizeRoom(rawRoom) {
+function resolveRoom(rawRoom) {
   const cleaned = String(rawRoom ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, MAX_ROOM_LENGTH)
     .toLowerCase()
 
-  return cleaned || DEFAULT_ROOM
+  if (!cleaned) return DEFAULT_ROOM
+  if (cleaned === 'itarget') return 'itarget'
+  if (cleaned === 'convidados' || cleaned === 'convidado') return 'convidados'
+  return null
+}
+
+/** Confere se a senha enviada permite entrar na sala (salas abertas sempre passam). */
+function roomPasswordOk(roomId, password) {
+  const room = ROOMS[roomId]
+  if (!room?.password) return true
+  return String(password ?? '') === room.password
 }
 
 /** Nome da room do Socket.io para isolar eventos de uma sala. */
@@ -431,7 +447,21 @@ io.on('connection', (socket) => {
   socket.on('player:join', (payload, ack) => {
     const clientId = sanitizeClientId(payload?.clientId)
     const name = sanitizeName(payload?.name)
-    const room = sanitizeRoom(payload?.room)
+    const room = resolveRoom(payload?.room)
+
+    if (!room) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Sala não encontrada. Escolha Itarget ou Convidados.' })
+      }
+      return
+    }
+
+    if (!roomPasswordOk(room, payload?.password)) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Senha da sala incorreta.' })
+      }
+      return
+    }
 
     // Evita "join" duplicado do mesmo socket (ex.: pedido repetido).
     const existing = players.get(socket.id)

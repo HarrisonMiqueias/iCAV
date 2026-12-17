@@ -27,17 +27,35 @@ export type GameStatus = 'idle' | 'joining' | 'online'
 
 const GENDER_KEY = 'echocav:gender'
 
-/** Sala usada quando o campo fica vazio (mesmo padrão do servidor). */
-export const DEFAULT_ROOM = 'principal'
+/**
+ * Salas fixas disponíveis (mesma lista do servidor). Não há criação de salas:
+ * o usuário só escolhe uma destas opções na tela de login.
+ */
+export const ROOMS = [
+  { id: 'itarget', label: 'Itarget', requiresPassword: true },
+  { id: 'convidados', label: 'Convidados', requiresPassword: false },
+] as const
 
-/** Tamanho máximo do nome da sala (mesma regra do servidor). */
-export const MAX_ROOM_LENGTH = 32
+export type RoomId = (typeof ROOMS)[number]['id']
+
+/** Sala usada quando nada é informado (mesmo padrão do servidor). */
+export const DEFAULT_ROOM: RoomId = 'convidados'
+
+/** Rótulo de exibição da sala (usado no HUD e no seletor). */
+export function roomLabel(room: string): string {
+  return ROOMS.find((item) => item.id === room)?.label ?? room
+}
+
+/** Indica se a sala exige senha. */
+export function roomRequiresPassword(room: string): boolean {
+  return ROOMS.find((item) => item.id === room)?.requiresPassword ?? false
+}
 
 /**
- * Lê a sala inicial da URL (`?sala=nome`) para permitir links diretos.
- * Sem o parâmetro, cai na sala padrão.
+ * Lê a sala inicial da URL (`?sala=itarget` ou `?sala=convidados`) para
+ * permitir links diretos. Valores desconhecidos caem na sala padrão.
  */
-function readInitialRoom(): string {
+function readInitialRoom(): RoomId {
   if (typeof window === 'undefined') return DEFAULT_ROOM
   try {
     const raw = new URLSearchParams(window.location.search).get('sala')
@@ -46,9 +64,13 @@ function readInitialRoom(): string {
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, MAX_ROOM_LENGTH)
       .toLowerCase()
-    return cleaned || DEFAULT_ROOM
+
+    if (cleaned === 'itarget') return 'itarget'
+    if (cleaned === 'convidados' || cleaned === 'convidado') {
+      return 'convidados'
+    }
+    return DEFAULT_ROOM
   } catch {
     return DEFAULT_ROOM
   }
@@ -72,7 +94,9 @@ interface GameStore {
   /** Nome digitado na tela inicial. */
   selfName: string
   /** Sala escolhida na tela inicial (isola jogadores, chat e mídia). */
-  selfRoom: string
+  selfRoom: RoomId
+  /** Senha da sala atual (somente em memória, para reconexão). */
+  selfRoomPassword: string
   /** Aparência escolhida na tela inicial (masculino/feminino). */
   selfGender: Gender
   /** Todos os jogadores, indexados por id. Inclui o próprio jogador. */
@@ -100,7 +124,8 @@ interface GameStore {
   // ---- ações -------------------------------------------------------------
   setStatus: (status: GameStatus) => void
   setSelfName: (name: string) => void
-  setSelfRoom: (room: string) => void
+  setSelfRoom: (room: RoomId) => void
+  setSelfRoomPassword: (password: string) => void
   setSelfGender: (gender: Gender) => void
   setError: (error: string | null) => void
   enterRoom: (
@@ -174,6 +199,7 @@ export const useGameStore = create<GameStore>((set) => ({
   selfId: null,
   selfName: '',
   selfRoom: readInitialRoom(),
+  selfRoomPassword: '',
   selfGender: readStoredGender(),
   players: {},
   poops: [],
@@ -192,6 +218,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setStatus: (status) => set({ status }),
   setSelfName: (selfName) => set({ selfName }),
   setSelfRoom: (selfRoom) => set({ selfRoom }),
+  setSelfRoomPassword: (selfRoomPassword) => set({ selfRoomPassword }),
   setSelfGender: (selfGender) => {
     // Guarda a preferência para a próxima visita (nome não é persistido).
     if (typeof localStorage !== 'undefined') {
@@ -234,7 +261,10 @@ export const useGameStore = create<GameStore>((set) => ({
         status: 'online',
         selfId: normalizedSelf.id,
         selfName: normalizedSelf.name,
-        selfRoom: room || state.selfRoom,
+        selfRoom:
+          room === 'itarget' || room === 'convidados'
+            ? room
+            : state.selfRoom,
         selfGender: gender,
         players: toRecord(players.map((p) => (p.id === self.id ? normalizedSelf : p))),
         // Entrada nova (não reconexão): limpa o histórico da sessão anterior,
@@ -518,6 +548,7 @@ export const useGameStore = create<GameStore>((set) => ({
     set({
       status: 'idle',
       selfId: null,
+      selfRoomPassword: '',
       players: {},
       poops: [],
       messages: [],
