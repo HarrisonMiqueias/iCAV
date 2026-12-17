@@ -36,6 +36,10 @@ const FLOOR_HALF = 20
 /** Nome máximo aceito (mesma regra do client). */
 const MAX_NAME_LENGTH = 18
 
+/** Nome máximo da sala e sala usada quando o campo fica vazio. */
+const MAX_ROOM_LENGTH = 32
+const DEFAULT_ROOM = 'principal'
+
 /** Intervalo mínimo entre mensagens de chat de um mesmo jogador (anti-spam). */
 const CHAT_COOLDOWN_MS = 350
 
@@ -104,6 +108,7 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
  * @property {string} color
  * @property {'male'|'female'} gender
  * @property {string} clientId
+ * @property {string} room
  * @property {number} x
  * @property {number} z
  * @property {number} rotation
@@ -176,17 +181,45 @@ function publicPlayer(player) {
   }
 }
 
+/**
+ * Normaliza o nome da sala: remove caracteres de controle, colapsa espaços,
+ * ignora maiúsculas/minúsculas e cai na sala padrão quando vazio.
+ * Assim "Reunião", " reuniao " e "REUNIAO" entram no mesmo lugar.
+ */
+function sanitizeRoom(rawRoom) {
+  const cleaned = String(rawRoom ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_ROOM_LENGTH)
+    .toLowerCase()
+
+  return cleaned || DEFAULT_ROOM
+}
+
+/** Nome da room do Socket.io para isolar eventos de uma sala. */
+function roomChannel(room) {
+  return `sala:${room}`
+}
+
+/** Envia um evento apenas para os jogadores da sala informada. */
+function emitRoom(room, event, payload) {
+  io.to(roomChannel(room)).emit(event, payload)
+}
+
 /** Id efêmero da página, usado para retomar o assento após uma reconexão. */
 function sanitizeClientId(raw) {
   if (typeof raw !== 'string') return ''
   return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
 }
 
-/** Lista de bolos ativos com o tempo restante (para o init/reconexão). */
-function publicPoops() {
+/** Lista de bolos ativos da sala com o tempo restante (init/reconexão). */
+function publicPoops(room) {
   const now = Date.now()
   return [...poops.values()]
-    .filter((poop) => poop.expiresAt > now)
+    .filter((poop) => poop.room === room && poop.expiresAt > now)
     .map((poop) => ({
       id: poop.id,
       x: poop.x,
@@ -196,16 +229,17 @@ function publicPoops() {
     }))
 }
 
-/** Remove um bolo do chão e avisa todos os clientes. */
+/** Remove um bolo do chão e avisa os clientes da mesma sala. */
 function removePoopNow(id) {
-  if (!poops.has(id)) return
+  const poop = poops.get(id)
+  if (!poop) return
   poops.delete(id)
   const timer = poopTimers.get(id)
   if (timer) {
     clearTimeout(timer)
     poopTimers.delete(id)
   }
-  io.emit('poop:removed', { id })
+  emitRoom(poop.room, 'poop:removed', { id })
 }
 
 /** Id do assento (cadeira/sofá/banqueta) ou string vazia para "de pé". */
@@ -222,34 +256,42 @@ function sanitizeSeatId(raw) {
  * - Sem `clientId` (cliente antigo em cache): só retomamos quando existe
  *   exatamente um jogador desconectado com o mesmo nome na carência.
  */
-function findResumablePlayer(clientId, name) {
+function findResumablePlayer(clientId, name, room) {
   if (clientId) {
     for (const player of players.values()) {
-      if (player.clientId === clientId) return player
+      if (player.clientId === clientId && player.room === room) return player
     }
     return null
   }
 
   const candidates = [...players.values()].filter(
-    (player) => player.name === name && pendingLeaves.has(player.id)
+    (player) =>
+      player.room === room &&
+      player.name === name &&
+      pendingLeaves.has(player.id)
   )
   return candidates.length === 1 ? candidates[0] : null
 }
 
-/** Escolhe a primeira cor ainda não usada; se todas estiverem em uso, sorteia. */
-function pickColor() {
-  const used = new Set([...players.values()].map((p) => p.color))
+/** Jogadores de uma sala específica. */
+function playersInRoom(room) {
+  return [...players.values()].filter((player) => player.room === room)
+}
+
+/** Escolhe a primeira cor ainda não usada na sala; se todas estiverem em uso, sorteia. */
+function pickColor(room) {
+  const used = new Set(playersInRoom(room).map((p) => p.color))
   const free = PLAYER_COLORS.find((color) => !used.has(color))
   if (free) return free
   return PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)]
 }
 
 /**
- * Escolhe o ponto de spawn mais distante dos jogadores já presentes.
+ * Escolhe o ponto de spawn mais distante dos jogadores já presentes na sala.
  * Assim evitamos que todo mundo nasça praticamente no mesmo lugar.
  */
-function pickSpawn() {
-  const alive = [...players.values()]
+function pickSpawn(room) {
+  const alive = playersInRoom(room)
   let best = SPAWN_POINTS[0]
   let bestScore = -Infinity
 
@@ -291,17 +333,22 @@ const app = express()
 app.use(cors({ origin: '*' }))
 app.use(express.json())
 
+function roomCount() {
+  return new Set([...players.values()].map((player) => player.room)).size
+}
+
 app.get('/', (_req, res) => {
   res.json({
     name: 'eCAV server',
     status: 'online',
     players: players.size,
+    rooms: roomCount(),
     uptime: Math.round(process.uptime()),
   })
 })
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, players: players.size })
+  res.json({ ok: true, players: players.size, rooms: roomCount() })
 })
 
 const httpServer = http.createServer(app)
@@ -341,11 +388,19 @@ function removePlayerNow(id, reason) {
   cancelScheduledLeave(id)
   players.delete(id)
 
-  io.emit('player:left', { id: player.id })
-  io.emit('chat:message', systemMessage(`${player.name} saiu da sala`))
+  // Se o socket ainda está conectado (saída explícita), sai da room da sala.
+  const oldSocket = io.sockets.sockets.get(id)
+  if (oldSocket) oldSocket.leave(roomChannel(player.room))
+
+  emitRoom(player.room, 'player:left', { id: player.id })
+  emitRoom(
+    player.room,
+    'chat:message',
+    systemMessage(`${player.name} saiu da sala`)
+  )
 
   console.log(
-    `[leave] ${player.name} (${player.id}) motivos=${reason} | jogadores: ${players.size}`
+    `[leave] ${player.name} (${player.id}) sala=${player.room} motivos=${reason} | jogadores: ${players.size}`
   )
 }
 
@@ -376,19 +431,26 @@ io.on('connection', (socket) => {
   socket.on('player:join', (payload, ack) => {
     const clientId = sanitizeClientId(payload?.clientId)
     const name = sanitizeName(payload?.name)
+    const room = sanitizeRoom(payload?.room)
 
     // Evita "join" duplicado do mesmo socket (ex.: pedido repetido).
     const existing = players.get(socket.id)
     if (existing) {
       existing.clientId = clientId || existing.clientId
-      // Reenvia o estado completo para o cliente que pediu join de novo.
+      // Reenvia o estado completo da sala atual para o cliente.
       socket.emit('init', {
         self: publicPlayer(existing),
-        players: [...players.values()].map(publicPlayer),
-        poops: publicPoops(),
+        players: playersInRoom(existing.room).map(publicPlayer),
+        poops: publicPoops(existing.room),
+        room: existing.room,
       })
       if (typeof ack === 'function') {
-        ack({ ok: true, selfId: socket.id, alreadyJoined: true })
+        ack({
+          ok: true,
+          selfId: socket.id,
+          room: existing.room,
+          alreadyJoined: true,
+        })
       }
       return
     }
@@ -396,7 +458,7 @@ io.on('connection', (socket) => {
     // Reconexão da MESMA página: reaproveita o assento, mantém cor/posição e
     // não anuncia nada no chat. É o que impede uma rede instável de lotar o
     // chat com "entrou/saiu" repetidos.
-    const resumable = findResumablePlayer(clientId, name)
+    const resumable = findResumablePlayer(clientId, name, room)
     if (resumable) {
       const previousId = resumable.id
       cancelScheduledLeave(previousId)
@@ -405,6 +467,8 @@ io.on('connection', (socket) => {
       resumable.id = socket.id
       resumable.clientId = clientId || resumable.clientId
       resumable.name = name
+      resumable.room = room
+      socket.join(roomChannel(room))
 
       if (payload?.gender === 'female' || payload?.gender === 'male') {
         resumable.gender = payload.gender
@@ -436,22 +500,23 @@ io.on('connection', (socket) => {
 
       socket.emit('init', {
         self: publicPlayer(resumable),
-        players: [...players.values()].map(publicPlayer),
-        poops: publicPoops(),
+        players: playersInRoom(room).map(publicPlayer),
+        poops: publicPoops(room),
+        room,
       })
 
-      // Os demais trocam o id antigo pelo novo, sem mensagens de sistema.
-      socket.broadcast.emit('player:rejoined', {
+      // Os demais da sala trocam o id antigo pelo novo, sem mensagens.
+      socket.to(roomChannel(room)).emit('player:rejoined', {
         previousId,
         player: publicPlayer(resumable),
       })
 
       if (typeof ack === 'function') {
-        ack({ ok: true, selfId: resumable.id, resumed: true })
+        ack({ ok: true, selfId: resumable.id, room, resumed: true })
       }
 
       console.log(
-        `[resume] ${resumable.name} (${previousId} -> ${resumable.id})`
+        `[resume] ${resumable.name} (${previousId} -> ${resumable.id}) sala=${room}`
       )
       return
     }
@@ -459,7 +524,7 @@ io.on('connection', (socket) => {
     // Aparência do avatar. Qualquer valor desconhecido cai em "male", o que
     // também mantém compatibilidade com clientes antigos (que não enviam nada).
     const gender = payload?.gender === 'female' ? 'female' : 'male'
-    const spawn = pickSpawn()
+    const spawn = pickSpawn(room)
 
     // Reconexão: o cliente pode enviar a posição onde estava para não
     // "teleportar" para um spawn aleatório após uma queda breve de rede.
@@ -473,9 +538,10 @@ io.on('connection', (socket) => {
     const player = {
       id: socket.id,
       name,
-      color: pickColor(),
+      color: pickColor(room),
       gender,
       clientId,
+      room,
       x: canResume
         ? clamp(Number(resume.x), -FLOOR_HALF, FLOOR_HALF)
         : spawn.x,
@@ -496,26 +562,34 @@ io.on('connection', (socket) => {
     }
 
     players.set(socket.id, player)
+    socket.join(roomChannel(room))
 
-    // 1) Para quem acabou de entrar: o "self" + a lista completa de jogadores.
+    // 1) Para quem acabou de entrar: o "self" + os jogadores da mesma sala.
     socket.emit('init', {
       self: publicPlayer(player),
-      players: [...players.values()].map(publicPlayer),
-      poops: publicPoops(),
+      players: playersInRoom(room).map(publicPlayer),
+      poops: publicPoops(room),
+      room,
     })
 
-    // 2) Para os demais: apenas o novo jogador.
-    socket.broadcast.emit('player:joined', { player: publicPlayer(player) })
+    // 2) Para os demais da sala: apenas o novo jogador.
+    socket.to(roomChannel(room)).emit('player:joined', {
+      player: publicPlayer(player),
+    })
 
-    // 3) Mensagem de sistema no chat para todo mundo.
-    io.emit('chat:message', systemMessage(`${player.name} entrou na sala`))
+    // 3) Mensagem de sistema no chat da sala.
+    emitRoom(
+      room,
+      'chat:message',
+      systemMessage(`${player.name} entrou na sala`)
+    )
 
     if (typeof ack === 'function') {
-      ack({ ok: true, selfId: player.id })
+      ack({ ok: true, selfId: player.id, room })
     }
 
     console.log(
-      `[join] ${player.name} (${player.id}) | jogadores: ${players.size}`
+      `[join] ${player.name} (${player.id}) sala=${room} | jogadores: ${players.size}`
     )
   })
 
@@ -532,7 +606,7 @@ io.on('connection', (socket) => {
     player.z = clamp(safeNumber(data?.z, player.z), -FLOOR_HALF, FLOOR_HALF)
     player.rotation = safeNumber(data?.rotation, player.rotation)
 
-    socket.broadcast.emit('player:moved', {
+    socket.to(roomChannel(player.room)).emit('player:moved', {
       id: player.id,
       x: player.x,
       z: player.z,
@@ -554,7 +628,7 @@ io.on('connection', (socket) => {
     player.z = clamp(safeNumber(data?.z, player.z), -FLOOR_HALF, FLOOR_HALF)
     player.rotation = safeNumber(data?.rotation, player.rotation)
 
-    socket.broadcast.emit('player:seated', {
+    socket.to(roomChannel(player.room)).emit('player:seated', {
       id: player.id,
       seatId: player.seatId,
       x: player.x,
@@ -576,7 +650,7 @@ io.on('connection', (socket) => {
     if (!targetId || targetId === socket.id) return
 
     const target = players.get(targetId)
-    if (!target) return
+    if (!target || target.room !== player.room) return
 
     const now = Date.now()
     if (now < (player.knockedUntil ?? 0)) return // caído não bate
@@ -591,7 +665,7 @@ io.on('connection', (socket) => {
     // Se o alvo estava sentado, sai do assento ao cair.
     if (target.seatId) {
       target.seatId = null
-      io.emit('player:seated', {
+      emitRoom(player.room, 'player:seated', {
         id: target.id,
         seatId: null,
         x: target.x,
@@ -600,13 +674,14 @@ io.on('connection', (socket) => {
       })
     }
 
-    io.emit('player:knocked', {
+    emitRoom(player.room, 'player:knocked', {
       id: target.id,
       by: player.id,
       durationMs: KNOCK_DURATION_MS,
     })
 
-    io.emit(
+    emitRoom(
+      player.room,
       'chat:message',
       systemMessage(`${player.name} bateu em ${target.name} 🥊`)
     )
@@ -627,7 +702,7 @@ io.on('connection', (socket) => {
 
     if (player.seatId) {
       player.seatId = null
-      io.emit('player:seated', {
+      emitRoom(player.room, 'player:seated', {
         id: player.id,
         seatId: null,
         x: player.x,
@@ -642,12 +717,12 @@ io.on('connection', (socket) => {
 
     const id = randomUUID()
     const expiresAt = now + POOP_DURATION_MS
-    poops.set(id, { id, x, z, by: player.id, expiresAt })
+    poops.set(id, { id, x, z, by: player.id, room: player.room, expiresAt })
 
     const timer = setTimeout(() => removePoopNow(id), POOP_DURATION_MS)
     poopTimers.set(id, timer)
 
-    io.emit('player:pooped', {
+    emitRoom(player.room, 'player:pooped', {
       id: player.id,
       poopId: id,
       x,
@@ -670,13 +745,16 @@ io.on('connection', (socket) => {
     if (!targetId || targetId === socket.id) return
 
     const target = players.get(targetId)
-    if (!target) return
+    if (!target || target.room !== player.room) return
 
     const now = Date.now()
     if (now - (socket.data.lastCallAt ?? 0) < WAVE_COOLDOWN_MS) return
     socket.data.lastCallAt = now
 
-    io.emit('player:waved', { id: player.id, targetId: target.id })
+    emitRoom(player.room, 'player:waved', {
+      id: player.id,
+      targetId: target.id,
+    })
     io.to(target.id).emit('player:called', {
       from: player.id,
       name: player.name,
@@ -684,7 +762,8 @@ io.on('connection', (socket) => {
     })
 
     // Registra no histórico do chat quem acenou e para quem.
-    io.emit(
+    emitRoom(
+      player.room,
       'chat:message',
       systemMessage(`${player.name} acenou para ${target.name} 👋`)
     )
@@ -703,7 +782,7 @@ io.on('connection', (socket) => {
     player.camOn = Boolean(data?.camOn)
     player.screenOn = Boolean(data?.screenOn)
 
-    socket.broadcast.emit('player:media', {
+    socket.to(roomChannel(player.room)).emit('player:media', {
       id: player.id,
       micOn: player.micOn,
       camOn: player.camOn,
@@ -726,7 +805,7 @@ io.on('connection', (socket) => {
     if (!targetId || targetId === socket.id) return
 
     const target = players.get(targetId)
-    if (!target || !target.micOn) return
+    if (!target || target.room !== player.room || !target.micOn) return
 
     // Anti-spam: no máximo um mute a cada 400 ms por jogador.
     const now = Date.now()
@@ -735,8 +814,8 @@ io.on('connection', (socket) => {
 
     target.micOn = false
 
-    // Todos (inclusive quem pediu) atualizam o ícone de microfone do alvo.
-    io.emit('player:media', {
+    // Todos da sala (inclusive quem pediu) atualizam o ícone do alvo.
+    emitRoom(player.room, 'player:media', {
       id: target.id,
       micOn: target.micOn,
       camOn: target.camOn,
@@ -747,7 +826,8 @@ io.on('connection', (socket) => {
     io.to(target.id).emit('player:force-mute', { by: player.name })
 
     // Deixa claro no chat por que o microfone do jogador desligou.
-    io.emit(
+    emitRoom(
+      player.room,
       'chat:message',
       systemMessage(
         `${player.name} silenciou o microfone de ${target.name}`
@@ -767,7 +847,10 @@ io.on('connection', (socket) => {
 
     const targetId = typeof payload?.to === 'string' ? payload.to : ''
     if (!targetId || targetId === socket.id) return
-    if (!players.has(targetId)) return // jogador já saiu
+
+    const target = players.get(targetId)
+    // Só sinaliza para jogadores da mesma sala (o alvo pode já ter saído).
+    if (!target || target.room !== player.room) return
 
     const data = payload?.data
     if (!data || typeof data !== 'object') return
@@ -799,7 +882,7 @@ io.on('connection', (socket) => {
 
     if (!text) return
 
-    io.emit('chat:message', {
+    emitRoom(player.room, 'chat:message', {
       id: randomUUID(),
       playerId: player.id,
       name: player.name,

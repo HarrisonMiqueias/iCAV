@@ -10,6 +10,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - **Bater em outro jogador** com **G** quando estiver perto (alcance curto): o alvo cai no chão por **5 segundos** e depois se levanta sozinho. Durante a queda ele não anda nem senta; o estado fica sincronizado entre todos.
 - **Agachar e defecar** com **Shift + Y**: o avatar se agacha e deixa um bolo no chão por **20 segundos**, visível para todos os jogadores (sincronizado pelo servidor).
 - **Acenar/chamar qualquer jogador da sala** (mesmo longe ou em outra zona) pela lista de **Participantes no chat**: o avatar acena para todos, **quem acenou e o jogador chamado** ouvem o som de chamada (só o chamado recebe o aviso), e o aceno fica registrado no histórico do chat (“Fulano acenou para Ciclano 👋”).
+- **Várias salas independentes**: na tela de entrada você escolhe a **sala** (padrão `principal`; o nome é normalizado, então `Reunião` e `reuniao` são a mesma sala). Quem usa a mesma sala aparece junto e compartilha posição, chat, áudio/vídeo e ações; quem está em outra sala fica isolado. Também dá para entrar direto por `?sala=nome`.
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.
 - **Compartilhamento de tela com privacidade por proximidade**: a tela só é enviada para quem está no raio de proximidade **ou** na mesma zona privada. Quem recebe vê a tela em um painel grande (com botão de tela cheia); quem está longe continua recebendo a câmera, mas não vê a miniatura.
@@ -147,7 +148,7 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 
 | Evento (cliente → servidor) | Descrição |
 | --- | --- |
-| `player:join` `{ name, clientId, gender, micOn, camOn, screenOn, resume? }` | Entra na sala; servidor responde com `init`. |
+| `player:join` `{ name, room, clientId, gender, micOn, camOn, screenOn, resume? }` | Entra na sala escolhida (vazia = `principal`); servidor responde com `init`. |
 | `player:move` `{ x, z, rotation }` | Enviado ~15×/s; servidor repassa aos demais. |
 | `player:sit` `{ seatId, x, z, rotation }` | Sentou/levantou (`seatId: null` quando de pé); servidor repassa aos demais. |
 | `player:call` `{ targetId }` | Acena para um jogador específico (com cooldown de 1,5s). |
@@ -156,12 +157,12 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 | `player:media` `{ micOn, camOn, screenOn }` | Estado de mic/câmera/tela (a mídia vai via WebRTC). |
 | `player:force-mute` `{ targetId }` | Pede para desligar o microfone de outro jogador **para todos**. |
 | `rtc:signal` `{ to, data }` | Oferta/resposta/candidato ICE; servidor repassa só para `to`. |
-| `chat:message` `{ text }` | Servidor valida e repassa para todos. |
+| `chat:message` `{ text }` | Servidor valida e repassa para todos os jogadores da mesma sala. |
 
 | Evento (servidor → cliente) | Descrição |
 | --- | --- |
 | `session` `{ id }` | ID do socket (debug). |
-| `init` `{ self, players }` | Estado completo ao entrar/reconectar. |
+| `init` `{ self, players, room }` | Estado completo ao entrar/reconectar (apenas jogadores da mesma sala). |
 | `player:joined` `{ player }` | Novo jogador. |
 | `player:rejoined` `{ previousId, player }` | O mesmo jogador reconectou; só o id do socket mudou (sem mensagem no chat). |
 | `player:moved` `{ id, x, z, rotation }` | Movimento de outro jogador. |

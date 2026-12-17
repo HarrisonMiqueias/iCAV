@@ -27,6 +27,33 @@ export type GameStatus = 'idle' | 'joining' | 'online'
 
 const GENDER_KEY = 'echocav:gender'
 
+/** Sala usada quando o campo fica vazio (mesmo padrão do servidor). */
+export const DEFAULT_ROOM = 'principal'
+
+/** Tamanho máximo do nome da sala (mesma regra do servidor). */
+export const MAX_ROOM_LENGTH = 32
+
+/**
+ * Lê a sala inicial da URL (`?sala=nome`) para permitir links diretos.
+ * Sem o parâmetro, cai na sala padrão.
+ */
+function readInitialRoom(): string {
+  if (typeof window === 'undefined') return DEFAULT_ROOM
+  try {
+    const raw = new URLSearchParams(window.location.search).get('sala')
+    const cleaned = String(raw ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_ROOM_LENGTH)
+      .toLowerCase()
+    return cleaned || DEFAULT_ROOM
+  } catch {
+    return DEFAULT_ROOM
+  }
+}
+
 /** Lê o gênero salvo da última visita (padrão: masculino). */
 function readStoredGender(): Gender {
   if (typeof localStorage === 'undefined') return 'male'
@@ -44,6 +71,8 @@ interface GameStore {
   selfId: string | null
   /** Nome digitado na tela inicial. */
   selfName: string
+  /** Sala escolhida na tela inicial (isola jogadores, chat e mídia). */
+  selfRoom: string
   /** Aparência escolhida na tela inicial (masculino/feminino). */
   selfGender: Gender
   /** Todos os jogadores, indexados por id. Inclui o próprio jogador. */
@@ -71,9 +100,14 @@ interface GameStore {
   // ---- ações -------------------------------------------------------------
   setStatus: (status: GameStatus) => void
   setSelfName: (name: string) => void
+  setSelfRoom: (room: string) => void
   setSelfGender: (gender: Gender) => void
   setError: (error: string | null) => void
-  enterRoom: (self: PlayerState, players: PlayerState[]) => void
+  enterRoom: (
+    self: PlayerState,
+    players: PlayerState[],
+    room?: string
+  ) => void
   applyMove: (id: string, x: number, z: number, rotation: number) => void
   /** Atualiza posição/rotação e o assento ocupado (null = de pé). */
   applySeat: (
@@ -139,6 +173,7 @@ export const useGameStore = create<GameStore>((set) => ({
   status: 'idle',
   selfId: null,
   selfName: '',
+  selfRoom: readInitialRoom(),
   selfGender: readStoredGender(),
   players: {},
   poops: [],
@@ -156,6 +191,7 @@ export const useGameStore = create<GameStore>((set) => ({
 
   setStatus: (status) => set({ status }),
   setSelfName: (selfName) => set({ selfName }),
+  setSelfRoom: (selfRoom) => set({ selfRoom }),
   setSelfGender: (selfGender) => {
     // Guarda a preferência para a próxima visita (nome não é persistido).
     if (typeof localStorage !== 'undefined') {
@@ -173,7 +209,7 @@ export const useGameStore = create<GameStore>((set) => ({
    * Chamado quando o servidor responde com o evento `init`.
    * Também reposiciona o jogador local (spawn/teleporte).
    */
-  enterRoom: (self, players) =>
+  enterRoom: (self, players, room) =>
     set((state) => {
       // Preserva o nome que o usuário digitou (o servidor pode ter sanitizado).
       // O gênero também cai para a escolha local se o servidor for antigo.
@@ -198,6 +234,7 @@ export const useGameStore = create<GameStore>((set) => ({
         status: 'online',
         selfId: normalizedSelf.id,
         selfName: normalizedSelf.name,
+        selfRoom: room || state.selfRoom,
         selfGender: gender,
         players: toRecord(players.map((p) => (p.id === self.id ? normalizedSelf : p))),
         // Entrada nova (não reconexão): limpa o histórico da sessão anterior,

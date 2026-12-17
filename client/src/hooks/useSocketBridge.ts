@@ -12,6 +12,7 @@ import type { ChatMessage, PlayerState } from '../types'
 interface InitPayload {
   self: PlayerState
   players: PlayerState[]
+  room?: string
   poops?: Array<{
     id: string
     x: number
@@ -36,7 +37,7 @@ export function useSocketBridge() {
       if (!payload?.self) return
       const store = useGameStore.getState()
       const players = payload.players ?? []
-      store.enterRoom(payload.self, players)
+      store.enterRoom(payload.self, players, payload.room)
       // Retoma quedas em andamento (ex.: quem entrou no meio dos 5 segundos).
       for (const player of players) {
         if ((player.knockedMs ?? 0) > 0) {
@@ -199,6 +200,7 @@ export function useSocketBridge() {
       if (store.status === 'online' && store.selfName) {
         socket.emit('player:join', {
           name: store.selfName,
+          room: store.selfRoom,
           clientId: CLIENT_ID,
           gender: store.selfGender,
           micOn: store.micOn,

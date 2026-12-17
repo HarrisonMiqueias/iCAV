@@ -12,6 +12,7 @@ export function RoomHud() {
     (state) => Object.keys(state.players).length
   )
   const zone = useGameStore((state) => state.selfZone)
+  const room = useGameStore((state) => state.selfRoom)
   const connected = useSocketConnected()
 
   return (
@@ -23,8 +24,8 @@ export function RoomHud() {
             <h1 className="truncate text-sm font-bold leading-tight text-stone-900">
               eCAV
             </h1>
-            <p className="text-[10px] leading-tight text-stone-500">
-              Escritório virtual · MVP
+            <p className="truncate text-[10px] leading-tight text-stone-500">
+              Sala: <span className="font-semibold text-stone-700">{room}</span>
             </p>
           </div>
         </div>

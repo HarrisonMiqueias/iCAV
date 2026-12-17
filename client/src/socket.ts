@@ -59,7 +59,7 @@ export const socket = io(SERVER_URL, {
  * Se o socket ainda não estiver conectado (ex.: usuário clicou muito rápido),
  * aguardamos o evento `connect` para enviar o join.
  */
-export function joinRoom(name: string) {
+export function joinRoom(name: string, room: string) {
   const attempt = () => {
     const current = useGameStore.getState()
 
@@ -70,6 +70,7 @@ export function joinRoom(name: string) {
       'player:join',
       {
         name,
+        room,
         clientId: CLIENT_ID,
         gender: current.selfGender,
         micOn: current.micOn,

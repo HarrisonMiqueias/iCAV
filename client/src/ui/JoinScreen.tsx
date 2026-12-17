@@ -4,7 +4,7 @@ import { MAX_NAME_LENGTH } from '../game/world'
 import { useSocketConnected } from '../hooks/useSocketConnected'
 import { ensureLocalMedia } from '../media/webrtc'
 import { joinRoom, SERVER_URL } from '../socket'
-import { useGameStore } from '../store'
+import { DEFAULT_ROOM, MAX_ROOM_LENGTH, useGameStore } from '../store'
 import type { Gender } from '../types'
 import { ChatIcon, FemaleIcon, MaleIcon, MicIcon, UsersIcon } from './Icons'
 import { Logo } from './Logo'
@@ -28,9 +28,11 @@ const GENDER_OPTIONS: { value: Gender; label: string; Icon: typeof MaleIcon }[] 
 export function JoinScreen() {
   // Recupera o nome caso o jogador volte para esta tela (ex.: timeout).
   const [name, setName] = useState(() => useGameStore.getState().selfName)
+  const [room, setRoom] = useState(() => useGameStore.getState().selfRoom)
   const status = useGameStore((state) => state.status)
   const error = useGameStore((state) => state.error)
   const setSelfName = useGameStore((state) => state.setSelfName)
+  const setSelfRoom = useGameStore((state) => state.setSelfRoom)
   const selfGender = useGameStore((state) => state.selfGender)
   const setSelfGender = useGameStore((state) => state.setSelfGender)
   const setStatus = useGameStore((state) => state.setStatus)
@@ -38,6 +40,7 @@ export function JoinScreen() {
   const connected = useSocketConnected()
 
   const trimmedName = name.trim()
+  const trimmedRoom = room.trim() || DEFAULT_ROOM
   const joining = status === 'joining'
   const [slowJoin, setSlowJoin] = useState(false)
   // `getUserMedia` exige contexto seguro (HTTPS ou localhost).
@@ -61,6 +64,7 @@ export function JoinScreen() {
 
     setError(null)
     setSelfName(trimmedName)
+    setSelfRoom(trimmedRoom)
     setStatus('joining')
 
     // Pede mic/câmera ANTES de entrar na sala. Assim as conexões WebRTC já
@@ -68,7 +72,7 @@ export function JoinScreen() {
     // Se o usuário negar, o app entra mesmo assim (só com chat/avatar).
     await ensureLocalMedia()
 
-    joinRoom(trimmedName)
+    joinRoom(trimmedName, trimmedRoom)
   }
 
   return (
@@ -146,6 +150,37 @@ export function JoinScreen() {
               {name.length}/{MAX_NAME_LENGTH}
             </span>
           </div>
+
+          <label
+            htmlFor="room-name"
+            className="mb-2 mt-4 block text-[11px] font-semibold uppercase tracking-wider text-stone-500"
+          >
+            Sala
+          </label>
+
+          <div className="relative">
+            <input
+              id="room-name"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={room}
+              maxLength={MAX_ROOM_LENGTH}
+              disabled={joining}
+              onChange={(event) => {
+                setRoom(event.target.value)
+                if (error) setError(null)
+              }}
+              placeholder={`Ex.: reuniao (padrão: ${DEFAULT_ROOM})`}
+              className="w-full rounded-xl border border-stone-300/70 bg-white/85 px-4 py-3 pr-16 text-sm text-stone-800 placeholder:text-stone-400 outline-none transition focus:border-amber-400/70 focus:ring-2 focus:ring-amber-300/40 disabled:opacity-60"
+            />
+            <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[10px] tabular-nums text-stone-400">
+              {room.length}/{MAX_ROOM_LENGTH}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-stone-500">
+            Quem entrar com o mesmo nome de sala aparece junto com você.
+          </p>
 
           <fieldset className="mt-4" disabled={joining}>
             <legend className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
