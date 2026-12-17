@@ -8,7 +8,7 @@ MVP de um escritório virtual inspirado no Gather, com:
 - Movimento por **WASD/setas** e **duplo clique no chão** (com deslize em paredes e rotação suave).
 - **Sentar em cadeiras, sofás e banquetas** com **F** (F novamente, ou andar, levanta). O assento ocupado fica sincronizado entre os jogadores.
 - **Bater em outro jogador** com **G** quando estiver perto (alcance curto): o alvo cai no chão por **5 segundos** e depois se levanta sozinho. Durante a queda ele não anda nem senta; o estado fica sincronizado entre todos.
-- **Agachar e defecar** com **Y**: o avatar se agacha e deixa um bolo no chão por **20 segundos**, visível para todos os jogadores (sincronizado pelo servidor).
+- **Agachar e defecar** com **Shift + Y**: o avatar se agacha e deixa um bolo no chão por **20 segundos**, visível para todos os jogadores (sincronizado pelo servidor).
 - **Acenar/chamar qualquer jogador da sala** (mesmo longe ou em outra zona) pela lista de **Participantes no chat**: o avatar acena para todos, **quem acenou e o jogador chamado** ouvem o som de chamada (só o chamado recebe o aviso), e o aceno fica registrado no histórico do chat (“Fulano acenou para Ciclano 👋”).
 - **Multiplayer em tempo real** com Socket.io (posição, rotação, nome, mic/câmera e chat).
 - **Áudio e vídeo reais (WebRTC P2P)**: microfone e câmera são capturados pelo navegador e transmitidos direto entre os jogadores. As câmeras de quem está por perto aparecem em cartões ao lado/acima da sua própria prévia (só com a câmera ligada); o áudio é liberado por **proximidade/zona**.

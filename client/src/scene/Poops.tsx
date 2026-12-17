@@ -45,7 +45,7 @@ function PoopPile({ poop }: { poop: Poop }) {
 }
 
 /**
- * Bolos deixados no chão com a tecla Y. Cada um some após 20 segundos
+ * Bolos deixados no chão com Shift + Y. Cada um some após 20 segundos
  * (o servidor também avisa quando remove, e aqui há uma limpeza local de
  * segurança baseada em `expiresAt`).
  */

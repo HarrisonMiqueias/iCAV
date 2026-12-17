@@ -64,8 +64,8 @@ export function useKeyboard() {
         return
       }
 
-      // Y agacha e deixa um bolo no chão por 20 segundos.
-      if (event.code === 'KeyY' && !event.repeat) {
+      // Shift + Y agacha e deixa um bolo no chão por 20 segundos.
+      if (event.code === 'KeyY' && event.shiftKey && !event.repeat) {
         event.preventDefault()
         requestPoop()
         return

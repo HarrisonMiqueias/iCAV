@@ -613,7 +613,7 @@ io.on('connection', (socket) => {
   })
 
   // -------------------------------------------------------------------------
-  // AGACHAR E DEFECAR (tecla Y)
+  // AGACHAR E DEFECAR (Shift + Y)
   // O bolo fica no chão por 20 segundos e depois é removido para todos.
   // -------------------------------------------------------------------------
   socket.on('player:poop', () => {

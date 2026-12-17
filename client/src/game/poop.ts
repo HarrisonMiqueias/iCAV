@@ -15,7 +15,7 @@ export const POOP_COOLDOWN_MS = 1200
 const animTimers = new Map<string, number>()
 let lastPoopAt = 0
 
-/** Tecla Y: sai do assento (se estiver sentado) e pede a ação ao servidor. */
+/** Shift + Y: sai do assento (se estiver sentado) e pede a ação ao servidor. */
 export function requestPoop() {
   if (localState.knocked) return
 
