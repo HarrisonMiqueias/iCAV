@@ -21,7 +21,7 @@ export function RoomHud() {
           <Logo className="h-8 w-8" />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-bold leading-tight text-stone-900">
-              EchoCAV
+              eCAV
             </h1>
             <p className="text-[10px] leading-tight text-stone-500">
               Escritório virtual · MVP

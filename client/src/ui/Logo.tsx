@@ -2,7 +2,7 @@ interface LogoProps {
   className?: string
 }
 
-/** Marca do EchoCAV (quadrado com gradiente + "E"). */
+/** Marca do eCAV (quadrado com gradiente + "E"). */
 export function Logo({ className = 'h-10 w-10' }: LogoProps) {
   return (
     <div

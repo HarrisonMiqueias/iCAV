@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  EchoCAV - Servidor de presença/multiplayer
+ *  eCAV - Servidor de presença/multiplayer
  * ============================================================================
  *  Responsabilidades deste arquivo:
  *   1. Subir um servidor HTTP (Express) apenas para health-check/boas-vindas.
@@ -293,7 +293,7 @@ app.use(express.json())
 
 app.get('/', (_req, res) => {
   res.json({
-    name: 'EchoCAV server',
+    name: 'eCAV server',
     status: 'online',
     players: players.size,
     uptime: Math.round(process.uptime()),
@@ -828,7 +828,7 @@ io.on('connection', (socket) => {
 // ---------------------------------------------------------------------------
 httpServer.listen(PORT, () => {
   console.log('')
-  console.log('  EchoCAV server')
+  console.log('  eCAV server')
   console.log(`  HTTP/Socket.io: http://localhost:${PORT}`)
   console.log(`  Health check : http://localhost:${PORT}/health`)
   console.log('')
