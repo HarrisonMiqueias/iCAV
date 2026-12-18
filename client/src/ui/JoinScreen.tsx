@@ -25,7 +25,7 @@ const GENDER_OPTIONS: { value: Gender; label: string; Icon: typeof MaleIcon }[] 
  * ============================================================================
  *  O usuário digita o nome, clicamos em "Entrar":
  *   1. gravamos o nome e o status "joining" no store;
- *   2. entramos na sala Colyseus (`itarget`/`convidados`);
+ *   2. emitimos `player:join` via Socket.io;
  *   3. o servidor responde com `init`, e o store muda para "online" —
  *      aí o App troca esta tela pelo canvas 3D.
  * ============================================================================

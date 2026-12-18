@@ -1,44 +1,134 @@
-import {
-  LocalAudioTrack,
-  LocalVideoTrack,
-  Room,
-  RoomEvent,
-  Track,
-  type RemoteParticipant,
-  type RemoteTrack,
-  type RemoteTrackPublication,
-} from 'livekit-client'
 import { sendMediaState, socket } from '../socket'
 import { useGameStore } from '../store'
 import { useMediaStore } from './mediaStore'
 
 /**
  * ============================================================================
- *  LiveKit — áudio, vídeo e tela via SFU
+ *  WebRTC — áudio e vídeo reais entre os jogadores
  * ============================================================================
  *  Como funciona:
- *   1. Cada cliente captura mic/câmera localmente com `getUserMedia`.
- *   2. O servidor Colyseus emite um token LiveKit por `rtc:token`, com
- *      identidade igual ao `sessionId` do jogador.
- *   3. Publicamos no LiveKit:
- *        - `Microphone`: áudio processado (high-pass + noise gate) ou cru;
- *        - `Camera`: câmera local;
- *        - `ScreenShare`: tela compartilhada (track separada).
- *   4. Todos assinam as tracks remotas (autoSubscribe), mas a UI e o mixer
- *      aplicam a regra de proximidade:
- *        - áudio: presente no MediaStream do jogador, mas o `<audio>` só
- *          desmuta quando ele está em `connections`;
- *        - vídeo: o MediaStream remoto recebe a câmera ou a tela conforme
- *          `player.screenOn && nearby`; trocamos a track dentro do mesmo
- *          `MediaStream` para a UI não recriar elementos de vídeo.
- *   5. O compartilhamento de tela usa uma track própria no SFU; a restrição
- *      visual continua sendo feita por `CameraDock`/`ScreenShareOverlay` via
- *      `connections`.
+ *   1. Cada cliente captura mic/câmera com `getUserMedia`.
+ *   2. Para cada outro jogador da sala, abrimos uma `RTCPeerConnection`.
+ *   3. As ofertas/respostas/candidatos ICE são trocadas pelo Socket.io; o
+ *      servidor apenas repassa (sinalização), a mídia vai P2P.
+ *   4. O áudio remoto é liberado apenas quando os jogadores estão no raio de
+ *      proximidade ou na mesma zona (regra "voz por zonas"). O vídeo fica
+ *      disponível para todos — é o que mostra a câmera do outro avatar.
+ *   5. O compartilhamento de tela troca a faixa de vídeo APENAS nas conexões
+ *      de quem está por perto; para os demais, a câmera continua normal.
+ *      A troca é feita com `replaceTrack`, sem renegociar o SDP.
  *
- *  O áudio processado pelo AudioWorklet substitui a track publicada via
- *  `LocalAudioTrack.replaceTrack` (sem renegociar nem parar a captura crua).
+ *  Iniciador determinístico: só o lado com o menor socket.id cria a oferta.
+ *  Isso evita "glare" (as duas pontas ofertando ao mesmo tempo) sem precisar
+ *  do padrão completo de perfect negotiation.
+ *
+ *  Recuperação: se o ICE cair (`disconnected`/`failed`), tentamos alguns
+ *  ICE restarts e, se ainda não voltar, recriamos a RTCPeerConnection do
+ *  zero automaticamente — o mesmo efeito de sair e entrar na sala.
+ *
+ *  Observação: por padrão usamos STUN público. Em redes com NAT simétrico é
+ *  necessário um TURN (configurável por `VITE_TURN_*`); veja o README.
  * ============================================================================
  */
+
+/** Servidores STUN usados para descobrir o IP público (não retransmitem mídia). */
+const ICE_SERVERS: RTCIceServer[] = [
+  {
+    urls: [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+    ],
+  },
+]
+
+/**
+ * TURN opcional (relay de mídia).
+ *
+ * STUN só descobre o IP público. Quando as duas pontas estão atrás de NAT
+ * simétrico/CGNAT, ou a rede muda no meio da chamada, não existe caminho P2P
+ * e a mídia morre. Com um TURN configurado, a reconexão automática consegue
+ * atravessar essas redes em vez de exigir que o usuário saia e entre de novo.
+ *
+ * No build (Vercel), defina:
+ *   VITE_TURN_URL=turn:host:3478,turns:host:5349
+ *   VITE_TURN_USERNAME=usuario
+ *   VITE_TURN_CREDENTIAL=senha
+ */
+const turnUrl = (import.meta.env.VITE_TURN_URL as string | undefined)?.trim()
+const turnUsername = import.meta.env.VITE_TURN_USERNAME as string | undefined
+const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined
+
+if (turnUrl) {
+  ICE_SERVERS.push({
+    urls: turnUrl
+      .split(',')
+      .map((url) => url.trim())
+      .filter(Boolean),
+    username: turnUsername,
+    credential: turnCredential,
+  })
+}
+
+/** Tempo que uma conexão pode ficar "disconnected" antes de tentar recuperar. */
+const RECOVERY_GRACE_MS = 4000
+
+/** Quantos ICE restarts tentamos antes de reconstruir a conexão do zero. */
+const MAX_ICE_RESTARTS = 2
+
+/** Intervalo mínimo entre reconstruções completas do mesmo peer. */
+const REBUILD_COOLDOWN_MS = 8000
+
+/** Stream local (mic + câmera). Fica em memória para não pedir permissão 2x. */
+let localStream: MediaStream | null = null
+
+/** Evita duas chamadas simultâneas de getUserMedia (ex.: join + toggle). */
+let mediaPromise: Promise<MediaStream | null> | null = null
+
+/** Conexões ativas, indexadas pelo id (socket) do jogador remoto. */
+const peers = new Map<string, RTCPeerConnection>()
+
+/** Candidatos ICE que chegaram antes da descrição remota estar pronta. */
+const pendingIce = new Map<string, RTCIceCandidateInit[]>()
+
+/** Fila por peer: serializa oferta/resposta/candidatos na ordem correta. */
+const signalQueues = new Map<string, Promise<void>>()
+
+/** Momento da última reconstrução completa de uma conexão. */
+const lastRebuild = new Map<string, number>()
+
+/** ICE restarts já tentados desde a última conexão saudável. */
+const recoveryAttempts = new Map<string, number>()
+
+/** Timers de recuperação (evita reagendar a cada evento de ICE). */
+const recoveryTimers = new Map<string, number>()
+
+/**
+ * Stream remoto montado por peer.
+ * Mantemos um único MediaStream por jogador e acrescentamos todas as faixas
+ * nele, em vez de confiar em `event.streams[0]` (que pode variar por faixa).
+ */
+const remoteMediaStreams = new Map<string, MediaStream>()
+
+/**
+ * Compartilhamento de tela.
+ *
+ * O vídeo da tela substitui a câmera APENAS nas conexões de quem está no
+ * raio de proximidade/zona (ver `applyScreenRouting`). Para os demais, a
+ * câmera continua normal. Assim a tela nunca é enviada a quem está longe.
+ */
+let screenStream: MediaStream | null = null
+let screenTrack: MediaStreamTrack | null = null
+
+/** Sender de vídeo (câmera) de cada peer; trocamos a faixa por peer. */
+const videoSenders = new Map<string, RTCRtpSender>()
+
+/**
+ * Faixa preta de 1 FPS usada quando o usuário não tem câmera.
+ * Ela garante que a linha de vídeo exista desde a negociação inicial, para
+ * que o compartilhamento de tela funcione via `replaceTrack` sem renegociar.
+ */
+let placeholderTrack: MediaStreamTrack | null = null
+let placeholderStream: MediaStream | null = null
 
 /**
  * Processamento do microfone antes do envio (filtro + noise gate).
@@ -49,7 +139,7 @@ import { useMediaStore } from './mediaStore'
  *
  *   microfone → high-pass (remove rumble) → noise gate → destination
  *
- * A faixa resultante (`track`) substitui a faixa crua publicada no LiveKit.
+ * A faixa resultante (`track`) substitui a faixa crua nas conexões WebRTC.
  * O gate é um AudioWorklet: roda na thread de áudio e não sofre com o
  * throttling de timers quando a aba está em segundo plano.
  */
@@ -80,6 +170,9 @@ let isSettingUpMicrophoneProcessing = false
  */
 let sharedAudioContext: AudioContext | null = null
 let resumeAudioContext: (() => void) | null = null
+
+/** Senders de áudio por peer: permite trocar a faixa do gate pela crua. */
+const audioSenders = new Map<string, RTCRtpSender>()
 
 /**
  * Nível (dBFS) que abre o gate: voz fica acima, ruído de fundo abaixo.
@@ -153,12 +246,6 @@ registerProcessor('echocav-noise-gate', EchoCavNoiseGate)
 // Captura local
 // ---------------------------------------------------------------------------
 
-/** Stream local (mic + câmera). Fica em memória para não pedir permissão 2x. */
-let localStream: MediaStream | null = null
-
-/** Evita duas chamadas simultâneas de getUserMedia (ex.: join + toggle). */
-let mediaPromise: Promise<MediaStream | null> | null = null
-
 /**
  * Restrições de áudio usadas na captura.
  *
@@ -213,7 +300,6 @@ export function ensureLocalMedia(): Promise<MediaStream | null> {
     // Garante o processamento mesmo se a primeira tentativa falhou (ex.:
     // AudioContext suspenso até um gesto).
     void ensureMicrophoneProcessing()
-    void syncLocalPublishing()
     return Promise.resolve(localStream)
   }
   if (mediaPromise) return mediaPromise
@@ -259,8 +345,9 @@ export function ensureLocalMedia(): Promise<MediaStream | null> {
       useMediaStore.getState().setError(null)
 
       // Monta o noise gate sem bloquear a entrada na sala. Se o navegador
-      // demorar a liberar o AudioContext, a track crua já é publicada e é
-      // trocada pela processada assim que o gate estiver ativo.
+      // demorar a liberar o AudioContext, as conexões começam com a faixa
+      // crua e são trocadas para a processada assim que o gate estiver ativo
+      // (via `replaceTrack`).
       void ensureMicrophoneProcessing()
 
       // Reflete nos controles o que realmente foi capturado.
@@ -270,10 +357,12 @@ export function ensureLocalMedia(): Promise<MediaStream | null> {
 
       applyLocalMediaState()
 
-      // Publica no LiveKit o que acabou de ser capturado (ou atualiza a track
-      // processada) e realinha os streams remotos, se já houver sala ativa.
-      void syncLocalPublishing()
-      syncPeers()
+      // Se já existiam conexões abertas sem as faixas locais, recria para
+      // incluir o áudio/vídeo (caso raro: permissão concedida depois do join).
+      if (peers.size > 0) {
+        closeAllPeers()
+        syncPeers()
+      }
 
       return localStream
     } catch (error) {
@@ -295,13 +384,11 @@ function applyLocalMediaState() {
   for (const track of localStream.getAudioTracks()) track.enabled = micOn
   for (const track of localStream.getVideoTracks()) track.enabled = camOn
 
-  // A faixa enviada ao SFU é a processada; precisa seguir o mute também.
+  // A faixa enviada aos peers é a processada; precisa seguir o mute também.
   if (microphoneProcessing) {
     microphoneProcessing.track.enabled = micOn
     setGateEnabled(useMediaStore.getState().noiseSuppression)
   }
-
-  applyPublishedAudioMute()
 }
 
 /** Faixa de vídeo viva (a câmera pode ter sido encerrada para apagar o LED). */
@@ -323,7 +410,7 @@ function getLiveAudioTrack(): MediaStreamTrack | null {
 }
 
 /**
- * Faixa que deve ser enviada ao SFU.
+ * Faixa que deve ser enviada aos peers.
  *
  * Usa a faixa processada somente quando o AudioContext está rodando; se ele
  * foi suspenso pelo navegador, devolvemos null e o fluxo cai para a faixa
@@ -337,13 +424,14 @@ function getOutgoingAudioTrack(): MediaStreamTrack | null {
   return processing.track
 }
 
-/**
- * Pede uma reconciliação das faixas publicadas no LiveKit.
- * A troca efetiva (áudio processado ↔ cru) acontece via `replaceTrack`
- * dentro de `reconcileLocalTracksOnce`.
- */
-function swapOutgoingAudioTrack(_track: MediaStreamTrack) {
-  void syncLocalPublishing()
+/** Troca a faixa de áudio enviada a todos os peers (sem renegociar o SDP). */
+function swapOutgoingAudioTrack(track: MediaStreamTrack) {
+  for (const sender of audioSenders.values()) {
+    if (sender.track === track) continue
+    sender.replaceTrack(track).catch(() => {
+      /* peer fechando: ignora */
+    })
+  }
 }
 
 /** Atualiza o parâmetro `enabled` do gate no AudioWorklet. */
@@ -410,7 +498,7 @@ function getAudioContext(): AudioContext | null {
     void context.resume().catch(() => {})
     return context
   } catch (error) {
-    console.warn('[livekit] AudioContext indisponível:', error)
+    console.warn('[webrtc] AudioContext indisponível:', error)
     return null
   }
 }
@@ -543,11 +631,11 @@ async function setupMicrophoneProcessing(): Promise<void> {
     // Aplicado ao estado atual do microfone e ao gate.
     applyLocalMediaState()
 
-    // Se já existia áudio publicado, troca a track crua pela processada.
+    // Se já existiam peers com a faixa crua, passa a enviar a processada.
     swapOutgoingAudioTrack(track)
   } catch (error) {
     console.warn(
-      '[livekit] redução de ruído indisponível neste navegador:',
+      '[webrtc] redução de ruído indisponível neste navegador:',
       error
     )
   }
@@ -594,7 +682,7 @@ function replaceLocalStream(next: MediaStream | null) {
  *
  * `track.enabled = false` apenas para de enviar quadros e mantém o dispositivo
  * aberto — por isso a luz da webcam continuava acesa. Damos `stop()` na faixa
- * para liberar a câmera e removemos a track publicada no LiveKit.
+ * para liberar a câmera e só então trocamos o sender por uma faixa preta.
  */
 function stopCameraTracks() {
   if (!localStream) return
@@ -608,7 +696,7 @@ function stopCameraTracks() {
 
   // Reconstrói o stream só com as faixas restantes (áudio).
   replaceLocalStream(new MediaStream(localStream.getTracks()))
-  void syncLocalPublishing()
+  applyScreenRouting()
 }
 
 /**
@@ -619,7 +707,6 @@ async function startCameraTrack(): Promise<MediaStreamTrack | null> {
   const existing = getLiveVideoTrack()
   if (existing) {
     existing.enabled = true
-    void syncLocalPublishing()
     return existing
   }
   if (!localStream) return null
@@ -640,7 +727,7 @@ async function startCameraTrack(): Promise<MediaStreamTrack | null> {
     // Mantém o áudio atual e troca apenas a faixa de vídeo.
     const audioTracks = localStream.getTracks().filter((t) => t.kind === 'audio')
     replaceLocalStream(new MediaStream([...audioTracks, track]))
-    void syncLocalPublishing()
+    applyScreenRouting()
     return track
   } catch (error) {
     useMediaStore.getState().setError(describeMediaError(error))
@@ -649,668 +736,521 @@ async function startCameraTrack(): Promise<MediaStreamTrack | null> {
 }
 
 // ---------------------------------------------------------------------------
-// LiveKit — sessão do jogador
+// Peer connections
 // ---------------------------------------------------------------------------
 
-interface RtcTokenResponse {
-  ok?: boolean
-  url?: string
-  room?: string
-  token?: string
-  error?: string
-}
-
-type RemoteSlot = 'audio' | 'camera' | 'screen'
-
-interface RemoteMediaBucket {
-  audio: RemoteTrack | null
-  camera: RemoteTrack | null
-  screen: RemoteTrack | null
-}
-
-interface ComposedRemoteStream {
-  stream: MediaStream
-  audioTrack: MediaStreamTrack | null
-  videoTrack: MediaStreamTrack | null
-}
-
-/** Tracks remotas por identidade (= `sessionId` do jogador no Colyseus). */
-const remoteMedia = new Map<string, RemoteMediaBucket>()
-
-/** MediaStream estável por jogador remoto, consumido pela UI. */
-const remoteStreamEntries = new Map<string, ComposedRemoteStream>()
-
-/** Sala LiveKit ativa. */
-let livekitRoom: Room | null = null
-let livekitConnected = false
-let connectedIdentity: string | null = null
-let livekitConnecting: Promise<Room | null> | null = null
-let livekitClosePromise: Promise<void> = Promise.resolve()
-
-/** Incrementado a cada fechamento: invalida tentativas assíncronas antigas. */
-let connectionGeneration = 0
-
-/** Remove listeners da sala atual (evita eventos de salas já fechadas). */
-let roomHandlerCleanup: (() => void) | null = null
-
-/** Tracks locais publicadas no LiveKit. */
-let publishedAudio: LocalAudioTrack | null = null
-let publishedCamera: LocalVideoTrack | null = null
-let publishedScreen: LocalVideoTrack | null = null
-
-/** Serializa a reconciliação das publicações locais. */
-let reconcileInFlight: Promise<void> | null = null
-let reconcileAgain = false
-
-/** Compartilhamento de tela local. */
-let screenStream: MediaStream | null = null
-let screenTrack: MediaStreamTrack | null = null
-
-function isLivekitOnline(): boolean {
-  return Boolean(
-    livekitRoom &&
-      livekitConnected &&
-      connectedIdentity &&
-      connectedIdentity === useGameStore.getState().selfId
-  )
-}
-
-/** Mantém o estado de mudo da track de áudio publicado alinhado ao botão. */
-function applyPublishedAudioMute() {
-  const track = publishedAudio
-  if (!track) return
-  const micOn = useGameStore.getState().micOn
-  // Usa sempre a chamada correspondente ao estado atual: o mute/unmute do
-  // LiveKit é serializado internamente e o último pedido vence mesmo em
-  // cliques rápidos.
-  void (micOn ? track.unmute() : track.mute()).catch(() => {})
+/** O lado com menor id inicia a negociação (regra idêntica nas duas pontas). */
+function isInitiator(remoteId: string): boolean {
+  const selfId = socket.id
+  if (!selfId) return false
+  return selfId < remoteId
 }
 
 /**
- * Publica/despublica/troca as tracks locais conforme o estado atual.
- * Executa em loop até não haver novas solicitações durante uma rodada.
+ * Cria (uma única vez) uma faixa de vídeo preta, usada como "espaço reservado"
+ * quando o usuário não tem câmera. Isso mantém a linha de vídeo negociada
+ * desde o início, permitindo trocar para a tela sem renegociar o SDP.
  */
-function syncLocalPublishing(): Promise<void> {
-  if (reconcileInFlight) {
-    reconcileAgain = true
-    return reconcileInFlight
-  }
+function getPlaceholderVideoTrack(): MediaStreamTrack | null {
+  if (placeholderTrack) return placeholderTrack
+  if (typeof document === 'undefined') return null
 
-  const run = (async () => {
-    try {
-      do {
-        reconcileAgain = false
-        await reconcileLocalTracksOnce()
-      } while (reconcileAgain)
-    } catch (error) {
-      console.warn('[livekit] falha ao sincronizar mídia local:', error)
-    } finally {
-      reconcileInFlight = null
-    }
-  })()
-
-  reconcileInFlight = run
-  return run
-}
-
-async function reconcileLocalTracksOnce(): Promise<void> {
-  const room = livekitRoom
-  if (!room || !isLivekitOnline()) return
-
-  const participant = room.localParticipant
-  const store = useGameStore.getState()
-
-  // -------------------------------------------------------------------------
-  // Áudio do microfone (processado quando o gate está ativo; senão cru)
-  // -------------------------------------------------------------------------
-  const rawAudio = getLiveAudioTrack()
-  const desiredAudio = rawAudio
-    ? getOutgoingAudioTrack() ?? rawAudio
-    : null
-
-  if (desiredAudio) {
-    if (publishedAudio) {
-      if (publishedAudio.mediaStreamTrack !== desiredAudio) {
-        try {
-          await publishedAudio.replaceTrack(desiredAudio)
-        } catch (error) {
-          console.warn('[livekit] troca de track de áudio falhou:', error)
-        }
-        if (livekitRoom !== room || !isLivekitOnline()) return
-      }
-    } else {
-      const track = new LocalAudioTrack(desiredAudio, undefined, true)
-      try {
-        await participant.publishTrack(track, {
-          source: Track.Source.Microphone,
-        })
-      } catch (error) {
-        console.warn('[livekit] publicação do microfone falhou:', error)
-        return
-      }
-      if (livekitRoom !== room || !isLivekitOnline()) {
-        void participant.unpublishTrack(track, true).catch(() => {})
-        return
-      }
-      publishedAudio = track
-    }
-  } else if (publishedAudio) {
-    const track = publishedAudio
-    publishedAudio = null
-    try {
-      await participant.unpublishTrack(track, true)
-    } catch (error) {
-      console.warn('[livekit] remoção do microfone falhou:', error)
-    }
-    if (livekitRoom !== room || !isLivekitOnline()) return
-  }
-
-  // -------------------------------------------------------------------------
-  // Câmera (só é publicada/capturada quando `camOn` está ligado)
-  // -------------------------------------------------------------------------
-  const cameraSource = store.camOn ? getLiveVideoTrack() : null
-
-  if (cameraSource) {
-    if (publishedCamera && publishedCamera.mediaStreamTrack !== cameraSource) {
-      const old = publishedCamera
-      publishedCamera = null
-      try {
-        await participant.unpublishTrack(old, true)
-      } catch (error) {
-        console.warn('[livekit] remoção da câmera anterior falhou:', error)
-      }
-      if (livekitRoom !== room || !isLivekitOnline()) return
-    }
-
-    if (!publishedCamera) {
-      const track = new LocalVideoTrack(cameraSource, undefined, true)
-      try {
-        await participant.publishTrack(track, {
-          source: Track.Source.Camera,
-        })
-      } catch (error) {
-        console.warn('[livekit] publicação da câmera falhou:', error)
-        return
-      }
-      if (livekitRoom !== room || !isLivekitOnline()) {
-        void participant.unpublishTrack(track, true).catch(() => {})
-        return
-      }
-      publishedCamera = track
-    }
-  } else if (publishedCamera) {
-    const track = publishedCamera
-    publishedCamera = null
-    try {
-      await participant.unpublishTrack(track, true)
-    } catch (error) {
-      console.warn('[livekit] remoção da câmera falhou:', error)
-    }
-    if (livekitRoom !== room || !isLivekitOnline()) return
-  }
-
-  // -------------------------------------------------------------------------
-  // Compartilhamento de tela
-  // -------------------------------------------------------------------------
-  const screenSource =
-    store.screenOn && screenTrack && screenTrack.readyState === 'live'
-      ? screenTrack
-      : null
-
-  if (screenSource) {
-    if (publishedScreen && publishedScreen.mediaStreamTrack !== screenSource) {
-      const old = publishedScreen
-      publishedScreen = null
-      try {
-        await participant.unpublishTrack(old, true)
-      } catch (error) {
-        console.warn('[livekit] remoção da tela anterior falhou:', error)
-      }
-      if (livekitRoom !== room || !isLivekitOnline()) return
-    }
-
-    if (!publishedScreen) {
-      const track = new LocalVideoTrack(screenSource, undefined, true)
-      try {
-        await participant.publishTrack(track, {
-          source: Track.Source.ScreenShare,
-        })
-      } catch (error) {
-        console.warn('[livekit] publicação da tela falhou:', error)
-        return
-      }
-      if (livekitRoom !== room || !isLivekitOnline()) {
-        void participant.unpublishTrack(track, true).catch(() => {})
-        return
-      }
-      publishedScreen = track
-    }
-  } else if (publishedScreen) {
-    const track = publishedScreen
-    publishedScreen = null
-    try {
-      await participant.unpublishTrack(track, true)
-    } catch (error) {
-      console.warn('[livekit] remoção da tela falhou:', error)
-    }
-    if (livekitRoom !== room || !isLivekitOnline()) return
-  }
-
-  // Reaplica o estado do botão de mic (a construção da LocalAudioTrack pode
-  // ter deixado `enabled = true` antes desta reconciliação terminar).
-  applyLocalMediaState()
-}
-
-/** Classifica uma track remota pela origem publicada pelo LiveKit. */
-function classifyRemoteTrack(
-  publication: RemoteTrackPublication,
-  track: RemoteTrack
-): RemoteSlot {
-  const source = publication.source || track.source
-  if (source === Track.Source.Camera) return 'camera'
-  if (source === Track.Source.ScreenShare) return 'screen'
-  if (
-    source === Track.Source.Microphone ||
-    source === Track.Source.ScreenShareAudio
-  ) {
-    return 'audio'
-  }
-  return track.kind === Track.Kind.Audio ? 'audio' : 'camera'
-}
-
-function getOrCreateRemoteBucket(identity: string): RemoteMediaBucket {
-  let bucket = remoteMedia.get(identity)
-  if (!bucket) {
-    bucket = { audio: null, camera: null, screen: null }
-    remoteMedia.set(identity, bucket)
-  }
-  return bucket
-}
-
-function handleTrackSubscribed(
-  track: RemoteTrack,
-  publication: RemoteTrackPublication,
-  participant: RemoteParticipant
-) {
-  const id = participant.identity
-  if (
-    !id ||
-    id === socket.id ||
-    id === useGameStore.getState().selfId
-  ) {
-    return
-  }
-
-  const bucket = getOrCreateRemoteBucket(id)
-  const slot = classifyRemoteTrack(publication, track)
-  const previous = bucket[slot]
-  if (previous && previous !== track) {
-    try {
-      previous.stop()
-    } catch {
-      /* track antiga já encerrada */
-    }
-  }
-  bucket[slot] = track
-  recomposeRemoteStream(id)
-}
-
-function handleTrackUnsubscribed(
-  track: RemoteTrack,
-  _publication: RemoteTrackPublication,
-  participant: RemoteParticipant
-) {
-  const id = participant.identity
-  const bucket = remoteMedia.get(id)
   try {
-    track.stop()
+    const canvas = document.createElement('canvas')
+    canvas.width = 16
+    canvas.height = 16
+    const context = canvas.getContext('2d')
+    if (context) {
+      context.fillStyle = '#111111'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+    }
+
+    placeholderStream = canvas.captureStream(1)
+    placeholderTrack = placeholderStream.getVideoTracks()[0] ?? null
+    return placeholderTrack
   } catch {
-    /* já encerrada */
+    return null
   }
-  if (!bucket) return
-
-  let changed = false
-  for (const slot of ['audio', 'camera', 'screen'] as const) {
-    if (bucket[slot] === track) {
-      bucket[slot] = null
-      changed = true
-    }
-  }
-  if (!bucket.audio && !bucket.camera && !bucket.screen) {
-    remoteMedia.delete(id)
-  }
-  if (changed) recomposeRemoteStream(id)
 }
 
-function handleParticipantDisconnected(participant: RemoteParticipant) {
-  const id = participant.identity
-  const bucket = remoteMedia.get(id)
-  if (bucket) {
-    for (const slot of ['audio', 'camera', 'screen'] as const) {
-      const track = bucket[slot]
-      if (!track) continue
-      try {
-        track.stop()
-      } catch {
-        /* já encerrada */
-      }
+/** Cria (ou reaproveita) a conexão com um jogador remoto. */
+function createPeer(remoteId: string): RTCPeerConnection | null {
+  const existing = peers.get(remoteId)
+  if (existing) return existing
+  if (!socket.id) return null
+
+  const pc = new RTCPeerConnection({
+    iceServers: ICE_SERVERS,
+    bundlePolicy: 'max-bundle',
+  })
+
+  peers.set(remoteId, pc)
+  pendingIce.set(remoteId, [])
+
+  // Envia nossas faixas locais (se já temos permissão). O áudio sai pela
+  // faixa processada (noise gate) quando o AudioContext está ativo.
+  if (localStream) {
+    const outgoingAudio = getOutgoingAudioTrack()
+    const outgoingTracks = localStream.getTracks().map((track) =>
+      track.kind === 'audio' ? outgoingAudio ?? track : track
+    )
+    // Evita a mesma faixa duas vezes caso haja mais de um microfone.
+    const uniqueTracks = outgoingTracks.filter(
+      (track, index) => outgoingTracks.indexOf(track) === index
+    )
+    const outgoingStream = new MediaStream(uniqueTracks)
+
+    for (const track of uniqueTracks) {
+      const sender = pc.addTrack(track, outgoingStream)
+      if (track.kind === 'video') videoSenders.set(remoteId, sender)
+      if (track.kind === 'audio') audioSenders.set(remoteId, sender)
     }
-    remoteMedia.delete(id)
   }
-  removeComposedRemoteStream(id)
+
+  // Sem câmera: reserva a linha de vídeo com uma faixa preta. O avatar não
+  // mostra a bolha (camOn = false), mas o compartilhamento de tela funciona.
+  if (!videoSenders.has(remoteId)) {
+    const fallback = getPlaceholderVideoTrack()
+    if (fallback) {
+      const stream = placeholderStream ?? new MediaStream([fallback])
+      const sender = pc.addTrack(fallback, stream)
+      videoSenders.set(remoteId, sender)
+    }
+  }
+
+  pc.onicecandidate = (event) => {
+    if (!event.candidate) return
+    emitSignal(remoteId, {
+      type: 'candidate',
+      candidate: event.candidate.toJSON(),
+    })
+  }
+
+  pc.ontrack = (event) => {
+    // Mantém UM MediaStream por peer e acrescenta cada faixa nele.
+    //
+    // Antes usávamos `event.streams[0]` diretamente. Quando o jogador não tem
+    // câmera, o vídeo placeholder chega em OUTRO stream (placeholderStream) e
+    // acabava sobrescrevendo o stream que continha o áudio — o <audio> então
+    // tocava um stream só de vídeo e o som sumia.
+    let stream = remoteMediaStreams.get(remoteId)
+    if (!stream) {
+      stream = new MediaStream()
+      remoteMediaStreams.set(remoteId, stream)
+    }
+
+    if (!stream.getTracks().some((track) => track.id === event.track.id)) {
+      stream.addTrack(event.track)
+    }
+
+    useMediaStore.getState().setRemoteStream(remoteId, stream)
+  }
+
+  pc.onconnectionstatechange = () => {
+    if (peers.get(remoteId) !== pc) return
+
+    switch (pc.connectionState) {
+      case 'connected':
+        markHealthy(remoteId)
+        break
+      case 'failed':
+        scheduleRecovery(remoteId, pc, 0)
+        break
+      case 'disconnected':
+        // Dá uma janela para o ICE se recuperar sozinho (ex.: troca de Wi-Fi).
+        scheduleRecovery(remoteId, pc, RECOVERY_GRACE_MS)
+        break
+    }
+  }
+
+  // `connectionState` nem sempre reflete a saúde do ICE em todos os
+  // navegadores; acompanhamos o estado de ICE também.
+  pc.oniceconnectionstatechange = () => {
+    if (peers.get(remoteId) !== pc) return
+
+    const state = pc.iceConnectionState
+    if (state === 'connected' || state === 'completed') {
+      markHealthy(remoteId)
+      return
+    }
+    if (state === 'failed') {
+      scheduleRecovery(remoteId, pc, 0)
+      return
+    }
+    if (state === 'disconnected') {
+      scheduleRecovery(remoteId, pc, RECOVERY_GRACE_MS)
+    }
+  }
+
+  return pc
 }
 
-/** Remove o MediaStream remoto do store (o `<audio>`/`<video>` desmonta). */
-function removeComposedRemoteStream(id: string) {
-  const entry = remoteStreamEntries.get(id)
-  if (entry) {
-    for (const track of entry.stream.getTracks()) {
-      entry.stream.removeTrack(track)
-    }
-    remoteStreamEntries.delete(id)
-  }
-  useMediaStore.getState().removeRemoteStream(id)
+/** Conexão voltou a ficar saudável: zera tentativas e timers. */
+function markHealthy(remoteId: string) {
+  clearRecovery(remoteId)
+  recoveryAttempts.delete(remoteId)
+}
+
+/** Cancela um timer de recuperação agendado. */
+function clearRecovery(remoteId: string) {
+  const timer = recoveryTimers.get(remoteId)
+  if (timer === undefined) return
+  window.clearTimeout(timer)
+  recoveryTimers.delete(remoteId)
 }
 
 /**
- * Escolhe, para cada jogador remoto, o vídeo que entra no MediaStream:
- * tela quando ele está compartilhando E está por perto; senão câmera.
- * O áudio remoto fica sempre presente (o `RemoteAudio` aplica o mute de
- * proximidade sem recriar o elemento).
+ * Agenda uma tentativa de recuperação.
+ * `delay = 0` para falhas definitivas; para `disconnected` usamos uma janela
+ * de tolerância, porque trocas rápidas de rede costumam se resolver sozinhas.
  */
-function recomposeRemoteStream(id: string) {
-  const { players, connections, selfId } = useGameStore.getState()
-  const player = players[id]
-  const bucket = remoteMedia.get(id)
+function scheduleRecovery(
+  remoteId: string,
+  pc: RTCPeerConnection,
+  delay: number
+) {
+  if (recoveryTimers.has(remoteId)) return
 
-  if (!player || id === selfId || !bucket) {
-    removeComposedRemoteStream(id)
+  const timer = window.setTimeout(() => {
+    recoveryTimers.delete(remoteId)
+
+    // A conexão pode ter sido trocada/fechada enquanto o timer corria.
+    if (peers.get(remoteId) !== pc) return
+
+    const connection = pc.connectionState
+    const ice = pc.iceConnectionState
+    const healthy =
+      connection === 'connected' ||
+      ice === 'connected' ||
+      ice === 'completed'
+
+    if (healthy) {
+      markHealthy(remoteId)
+      return
+    }
+
+    attemptRecovery(remoteId, pc)
+  }, delay)
+
+  recoveryTimers.set(remoteId, timer)
+}
+
+/**
+ * Tenta recuperar uma conexão morta.
+ *
+ * 1. reinicia o ICE e renegocia (o iniciador manda a oferta);
+ * 2. se ainda não voltar, reconstrói a RTCPeerConnection do zero — o mesmo
+ *    efeito de sair e entrar na sala, porém automático.
+ */
+function attemptRecovery(remoteId: string, pc: RTCPeerConnection) {
+  if (peers.get(remoteId) !== pc) return
+  if (pc.signalingState === 'closed') return
+
+  const attempts = recoveryAttempts.get(remoteId) ?? 0
+  if (attempts >= MAX_ICE_RESTARTS) {
+    if (isInitiator(remoteId)) {
+      rebuildPeer(remoteId, true)
+    } else {
+      // Pede ao iniciador para coordenar a reconstrução.
+      emitSignal(remoteId, { type: 'rebuild' })
+    }
     return
   }
 
-  const audioSource =
-    bucket.audio &&
-    bucket.audio.mediaStreamTrack.readyState === 'live'
-      ? bucket.audio.mediaStreamTrack
-      : null
+  recoveryAttempts.set(remoteId, attempts + 1)
 
-  const nearby = connections.some((connection) => connection.id === id)
-  const screenSource =
-    player.screenOn &&
-    nearby &&
-    bucket.screen &&
-    bucket.screen.mediaStreamTrack.readyState === 'live'
-      ? bucket.screen.mediaStreamTrack
-      : null
-  const cameraSource =
-    bucket.camera && bucket.camera.mediaStreamTrack.readyState === 'live'
-      ? bucket.camera.mediaStreamTrack
-      : null
-  const videoSource = screenSource ?? cameraSource
+  emitSignal(remoteId, { type: 'reconnect' })
+  try {
+    pc.restartIce()
+  } catch {
+    /* navegador sem suporte: a reconstrução completa cobre esse caso */
+  }
 
-  if (!audioSource && !videoSource) {
-    removeComposedRemoteStream(id)
+  if (isInitiator(remoteId)) {
+    enqueue(remoteId, () => negotiate(remoteId, pc, true))
+  }
+}
+
+/**
+ * Recebe um pedido de reconexão do outro lado.
+ * Não devolve outro pedido (evita ping-pong): apenas reinicia o ICE e, se
+ * formos o iniciador, refaz a oferta.
+ */
+function handleReconnectRequest(remoteId: string, pc: RTCPeerConnection) {
+  if (peers.get(remoteId) !== pc) return
+
+  const attempts = (recoveryAttempts.get(remoteId) ?? 0) + 1
+  recoveryAttempts.set(remoteId, attempts)
+
+  try {
+    pc.restartIce()
+  } catch {
+    /* ignorado */
+  }
+
+  if (!isInitiator(remoteId)) return
+
+  if (attempts >= MAX_ICE_RESTARTS) {
+    rebuildPeer(remoteId, true)
     return
   }
 
-  let entry = remoteStreamEntries.get(id)
-  if (!entry) {
-    entry = {
-      stream: new MediaStream(),
-      audioTrack: null,
-      videoTrack: null,
-    }
-    remoteStreamEntries.set(id, entry)
-  }
-
-  if (entry.audioTrack !== audioSource) {
-    if (entry.audioTrack) entry.stream.removeTrack(entry.audioTrack)
-    if (audioSource) entry.stream.addTrack(audioSource)
-    entry.audioTrack = audioSource
-  }
-
-  if (entry.videoTrack !== videoSource) {
-    if (entry.videoTrack) entry.stream.removeTrack(entry.videoTrack)
-    if (videoSource) entry.stream.addTrack(videoSource)
-    entry.videoTrack = videoSource
-  }
-
-  useMediaStore.getState().setRemoteStream(id, entry.stream)
-}
-
-function recomposeAllRemoteStreams() {
-  const ids = new Set<string>([
-    ...remoteMedia.keys(),
-    ...remoteStreamEntries.keys(),
-    ...Object.keys(useMediaStore.getState().remoteStreams),
-  ])
-  for (const id of ids) recomposeRemoteStream(id)
-}
-
-/** Captura tracks já assinadas no momento em que a sala fica conectada. */
-function syncExistingRemoteTracks(room: Room) {
-  for (const participant of room.remoteParticipants.values()) {
-    for (const publication of participant.trackPublications.values()) {
-      const track = publication.track
-      if (track) handleTrackSubscribed(track, publication, participant)
-    }
-  }
-}
-
-function attachRoomListeners(room: Room) {
-  const onTrackSubscribed = (
-    track: RemoteTrack,
-    publication: RemoteTrackPublication,
-    participant: RemoteParticipant
-  ) => {
-    if (livekitRoom !== room) return
-    handleTrackSubscribed(track, publication, participant)
-  }
-
-  const onTrackUnsubscribed = (
-    track: RemoteTrack,
-    publication: RemoteTrackPublication,
-    participant: RemoteParticipant
-  ) => {
-    if (livekitRoom !== room) return
-    handleTrackUnsubscribed(track, publication, participant)
-  }
-
-  const onParticipantDisconnected = (participant: RemoteParticipant) => {
-    if (livekitRoom !== room) return
-    handleParticipantDisconnected(participant)
-  }
-
-  const onReconnecting = () => {
-    if (livekitRoom !== room) return
-    livekitConnected = false
-  }
-
-  const onReconnected = () => {
-    if (livekitRoom !== room) return
-    livekitConnected = true
-    syncExistingRemoteTracks(room)
-    recomposeAllRemoteStreams()
-    void syncLocalPublishing()
-  }
-
-  const onDisconnected = () => {
-    if (livekitRoom !== room) return
-    closeLiveKitConnection(false)
-  }
-
-  room.on(RoomEvent.TrackSubscribed, onTrackSubscribed)
-  room.on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
-  room.on(RoomEvent.ParticipantDisconnected, onParticipantDisconnected)
-  room.on(RoomEvent.Reconnecting, onReconnecting)
-  room.on(RoomEvent.Reconnected, onReconnected)
-  room.on(RoomEvent.Disconnected, onDisconnected)
-
-  roomHandlerCleanup = () => {
-    room.off(RoomEvent.TrackSubscribed, onTrackSubscribed)
-    room.off(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
-    room.off(RoomEvent.ParticipantDisconnected, onParticipantDisconnected)
-    room.off(RoomEvent.Reconnecting, onReconnecting)
-    room.off(RoomEvent.Reconnected, onReconnected)
-    room.off(RoomEvent.Disconnected, onDisconnected)
-  }
+  enqueue(remoteId, () => negotiate(remoteId, pc, true))
 }
 
 /**
- * Fecha a sala LiveKit e limpa todo o estado de mídia remota.
- * `stopTracks = false` mantém a captura local viva (usado em reconexões);
- * `stopTracks = true` encerra tudo (usado no teardown da tela do jogo).
+ * Descarta a conexão atual e cria outra do zero.
+ *
+ * Só o iniciador coordena: ele avisa o outro lado (`notify`) e os dois
+ * recriam juntos. Assim não ficamos com duas ofertas concorrentes.
  */
-function closeLiveKitConnection(stopTracks: boolean) {
-  connectionGeneration += 1
-  livekitConnecting = null
-  livekitConnected = false
-  connectedIdentity = null
-
-  const room = livekitRoom
-  livekitRoom = null
-
-  publishedAudio = null
-  publishedCamera = null
-  publishedScreen = null
-
-  if (roomHandlerCleanup) {
-    roomHandlerCleanup()
-    roomHandlerCleanup = null
+function rebuildPeer(remoteId: string, notify: boolean) {
+  if (notify) {
+    const now = Date.now()
+    if (now - (lastRebuild.get(remoteId) ?? 0) < REBUILD_COOLDOWN_MS) {
+      const pc = peers.get(remoteId)
+      if (pc) scheduleRecovery(remoteId, pc, REBUILD_COOLDOWN_MS)
+      return
+    }
+    lastRebuild.set(remoteId, now)
+    emitSignal(remoteId, { type: 'rebuild' })
   }
 
-  remoteMedia.clear()
-  const streamIds = new Set<string>([
-    ...remoteStreamEntries.keys(),
-    ...Object.keys(useMediaStore.getState().remoteStreams),
-  ])
-  for (const id of streamIds) removeComposedRemoteStream(id)
+  closePeer(remoteId)
 
-  if (room) {
-    const task = (async () => {
-      try {
-        await room.disconnect(stopTracks)
-      } catch (error) {
-        console.warn('[livekit] falha ao desconectar:', error)
-      }
-      try {
-        await room.dispose()
-      } catch (error) {
-        console.warn('[livekit] falha ao liberar sala:', error)
-      }
-    })()
-    livekitClosePromise = livekitClosePromise.then(() => task)
+  const pc = createPeer(remoteId)
+  if (pc && isInitiator(remoteId)) {
+    enqueue(remoteId, () => negotiate(remoteId, pc, true))
+  }
+
+  // O novo sender começa com a câmera/placeholder; se o jogador estiver
+  // compartilhando a tela, reaplica o roteamento para quem está por perto.
+  applyScreenRouting()
+}
+
+/** Trata um pedido de reconstrução vindo do outro lado. */
+function handleRebuildRequest(remoteId: string) {
+  if (isInitiator(remoteId)) {
+    // Este lado é o dono da negociação; coordena a reconstrução.
+    rebuildPeer(remoteId, true)
+  } else {
+    rebuildPeer(remoteId, false)
   }
 }
 
+/** Fecha uma conexão e limpa o stream remoto associado. */
+function closePeer(remoteId: string) {
+  const pc = peers.get(remoteId)
+  if (!pc) return
+
+  pc.onicecandidate = null
+  pc.ontrack = null
+  pc.onconnectionstatechange = null
+  pc.oniceconnectionstatechange = null
+
+  try {
+    pc.close()
+  } catch {
+    /* ignorado */
+  }
+
+  peers.delete(remoteId)
+  pendingIce.delete(remoteId)
+  signalQueues.delete(remoteId)
+  clearRecovery(remoteId)
+  recoveryAttempts.delete(remoteId)
+  videoSenders.delete(remoteId)
+  audioSenders.delete(remoteId)
+  remoteMediaStreams.delete(remoteId)
+  useMediaStore.getState().removeRemoteStream(remoteId)
+}
+
+/** Fecha todas as conexões (usado em disconnect/reconexão). */
+export function closeAllPeers() {
+  for (const id of [...peers.keys()]) closePeer(id)
+  lastRebuild.clear()
+}
+
+/** Envia um sinal pelo Socket.io, se ainda estivermos conectados. */
+function emitSignal(
+  targetId: string,
+  data: { type: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }
+) {
+  if (!socket.connected) return
+  socket.emit('rtc:signal', { to: targetId, data })
+}
+
+/** Serializa as operações assíncronas de um peer (evita corrida de SDP). */
+function enqueue(remoteId: string, task: () => Promise<void>) {
+  const previous = signalQueues.get(remoteId) ?? Promise.resolve()
+  const next = previous
+    .then(task)
+    .catch((error) => console.warn('[webrtc] sinalização falhou:', error))
+  signalQueues.set(remoteId, next)
+}
+
 /**
- * Garante uma sala LiveKit conectada para o `selfId` atual.
- * Pede o token ao Colyseus e conecta com autoSubscribe.
+ * Cria a oferta (somente o iniciador).
+ * `force` permite renegociar mesmo se `connectionState` ainda disser
+ * "connected" (caso de um ICE restart que precisa de nova oferta).
  */
-function ensureLiveKitConnection(): Promise<Room | null> {
-  const state = useGameStore.getState()
-  const selfId = state.selfId
-  if (state.status !== 'online' || !selfId) return Promise.resolve(null)
+async function negotiate(
+  remoteId: string,
+  pc: RTCPeerConnection,
+  force = false
+) {
+  if (!isInitiator(remoteId)) return
+  if (peers.get(remoteId) !== pc) return
+  if (pc.signalingState !== 'stable') return
+  if (!force && pc.connectionState === 'connected') return
 
-  if (livekitRoom && livekitConnected && connectedIdentity === selfId) {
-    void syncLocalPublishing()
-    return Promise.resolve(livekitRoom)
-  }
+  const offer = await pc.createOffer()
+  await pc.setLocalDescription(offer)
 
-  if (livekitRoom && connectedIdentity !== selfId) {
-    closeLiveKitConnection(false)
-  }
+  emitSignal(remoteId, { type: 'offer', sdp: pc.localDescription! })
+}
 
-  if (livekitConnecting) return livekitConnecting
+/** Aplica os candidatos que chegaram antes da descrição remota. */
+async function flushPendingIce(remoteId: string, pc: RTCPeerConnection) {
+  const list = pendingIce.get(remoteId)
+  if (!list?.length) return
 
-  const generation = ++connectionGeneration
-  const attempt: { promise: Promise<Room | null> | null } = { promise: null }
-
-  const promise = (async (): Promise<Room | null> => {
+  pendingIce.set(remoteId, [])
+  for (const candidate of list) {
     try {
-      await livekitClosePromise
-      if (generation !== connectionGeneration) return null
-
-      const current = useGameStore.getState()
-      if (current.status !== 'online' || current.selfId !== selfId) return null
-
-      let response: RtcTokenResponse
-      try {
-        response = await socket.request<RtcTokenResponse>(
-          'rtc:token',
-          {},
-          10000
-        )
-      } catch (error) {
-        if (generation === connectionGeneration) {
-          console.warn('[livekit] não foi possível obter token:', error)
-        }
-        return null
-      }
-
-      if (generation !== connectionGeneration) return null
-      if (!response?.ok || !response.url || !response.token) {
-        console.warn(
-          '[livekit] token recusado:',
-          response?.error ?? 'resposta inválida'
-        )
-        return null
-      }
-
-      const latest = useGameStore.getState()
-      if (latest.status !== 'online' || latest.selfId !== selfId) return null
-
-      const room = new Room()
-      livekitRoom = room
-      connectedIdentity = selfId
-      livekitConnected = false
-      attachRoomListeners(room)
-
-      try {
-        await room.connect(response.url, response.token, {
-          autoSubscribe: true,
-        })
-      } catch (error) {
-        console.warn('[livekit] falha ao conectar:', error)
-        if (livekitRoom === room) closeLiveKitConnection(false)
-        return null
-      }
-
-      if (livekitRoom !== room) return null
-
-      livekitConnected = true
-      syncExistingRemoteTracks(room)
-      recomposeAllRemoteStreams()
-      void syncLocalPublishing()
-      return room
-    } finally {
-      if (livekitConnecting === attempt.promise) {
-        livekitConnecting = null
-      }
+      await pc.addIceCandidate(candidate)
+    } catch {
+      /* candidato atrasado/duplicado: ignora */
     }
-  })()
-
-  attempt.promise = promise
-  livekitConnecting = promise
-  return promise
+  }
 }
 
 /**
- * Alinha a sessão LiveKit com a lista de jogadores atual.
- * As tracks remotas entram via eventos do próprio LiveKit; aqui garantimos a
- * conexão e recompomos os MediaStreams (tela/câmera conforme proximidade).
+ * Processa um sinal recebido do servidor.
+ * Sempre roda dentro da fila do peer para preservar a ordem.
+ */
+function handleSignal(payload: {
+  from?: string
+  data?: { type?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }
+}) {
+  const from = payload?.from
+  const data = payload?.data
+  if (!from || !data?.type) return
+
+  // Ignora sinais de jogadores que já saíram da sala.
+  if (!useGameStore.getState().players[from]) return
+
+  enqueue(from, async () => {
+    let pc: RTCPeerConnection | null = peers.get(from) ?? null
+    if (!pc) pc = createPeer(from)
+    if (!pc) return
+
+    // Pedido de reconexão: o outro lado detectou que a mídia parou.
+    if (data.type === 'reconnect') {
+      handleReconnectRequest(from, pc)
+      return
+    }
+
+    // Pedido de reconstrução completa da conexão (equivalente a sair/entrar).
+    if (data.type === 'rebuild') {
+      handleRebuildRequest(from)
+      return
+    }
+
+    if (data.type === 'offer' && data.sdp) {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
+      await flushPendingIce(from, pc)
+
+      const answer = await pc.createAnswer()
+      await pc.setLocalDescription(answer)
+      emitSignal(from, { type: 'answer', sdp: pc.localDescription! })
+      return
+    }
+
+    if (data.type === 'answer' && data.sdp) {
+      // Só aceita resposta se realmente enviamos uma oferta.
+      if (pc.signalingState === 'have-local-offer') {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
+        await flushPendingIce(from, pc)
+      }
+      return
+    }
+
+    if (data.type === 'candidate' && data.candidate) {
+      if (pc.remoteDescription) {
+        try {
+          await pc.addIceCandidate(data.candidate)
+        } catch {
+          /* candidato inválido: ignora */
+        }
+      } else {
+        pendingIce.get(from)?.push(data.candidate)
+      }
+    }
+  })
+}
+
+/**
+ * Alinha as conexões com a lista de jogadores atual:
+ *  - abre conexão com quem entrou;
+ *  - fecha conexão com quem saiu.
+ *
+ * Conectamos com TODOS os jogadores (não só os próximos) para que a câmera
+ * já esteja pronta quando alguém se aproximar. O áudio remoto é que fica mudo
+ * fora da zona de proximidade (ver `RemoteAudio`); a miniatura de vídeo só
+ * aparece para quem está por perto (ver `CameraDock`).
  */
 export function syncPeers() {
-  const { status, selfId } = useGameStore.getState()
+  const { players, selfId, status } = useGameStore.getState()
   if (status !== 'online' || !selfId) return
 
-  void ensureLiveKitConnection()
-  recomposeAllRemoteStreams()
+  const remoteIds = Object.keys(players).filter((id) => id !== selfId)
+  const wanted = new Set(remoteIds)
+
+  for (const id of remoteIds) {
+    const pc = createPeer(id)
+    if (!pc) continue
+    if (isInitiator(id)) enqueue(id, () => negotiate(id, pc))
+  }
+
+  for (const id of [...peers.keys()]) {
+    if (!wanted.has(id)) closePeer(id)
+  }
+
+  // Se a tela já está sendo compartilhada, aplica o roteamento aos peers novos.
+  applyScreenRouting()
 }
 
 // ---------------------------------------------------------------------------
 // Compartilhamento de tela
 // ---------------------------------------------------------------------------
+
+/**
+ * Decide, para cada peer, se ele recebe a tela ou a câmera.
+ *
+ * Regra: a tela só é enviada para quem está na lista de conexões de
+ * proximidade/zona (`state.connections`). Para os demais, o sender continua
+ * com a faixa da câmera (ou com a faixa preta reservada).
+ *
+ * Como `replaceTrack` mantém a mesma linha de vídeo, não há renegociação.
+ */
+function applyScreenRouting() {
+  const { screenOn, connections } = useGameStore.getState()
+  const nearby = new Set(connections.map((connection) => connection.id))
+  const cameraTrack = getLiveVideoTrack()
+  const fallbackTrack = cameraTrack ?? getPlaceholderVideoTrack()
+
+  for (const [remoteId, sender] of videoSenders) {
+    const shouldSendScreen = screenOn && nearby.has(remoteId)
+    const target = shouldSendScreen ? screenTrack : fallbackTrack
+
+    if (sender.track !== target) {
+      sender.replaceTrack(target).catch(() => {
+        /* peer fechando: ignora */
+      })
+    }
+  }
+}
 
 /** Liga/desliga o compartilhamento de tela do jogador local. */
 export async function setScreenEnabled(on: boolean) {
@@ -1344,17 +1284,13 @@ export async function setScreenEnabled(on: boolean) {
 
       // O usuário pode encerrar pelo botão nativo do navegador.
       track.addEventListener('ended', () => {
-        // O LiveKit também detecta o fim da track ScreenShare e a despublica.
-        if (publishedScreen && publishedScreen.mediaStreamTrack === track) {
-          publishedScreen = null
-        }
-        if (screenTrack === track) void setScreenEnabled(false)
+        void setScreenEnabled(false)
       })
 
       useGameStore.getState().setScreenOn(true)
       useMediaStore.getState().setScreenStream(stream)
       useMediaStore.getState().setError(null)
-      void syncLocalPublishing()
+      applyScreenRouting()
 
       const store = useGameStore.getState()
       sendMediaState(store.micOn, store.camOn, true)
@@ -1373,20 +1309,16 @@ export async function setScreenEnabled(on: boolean) {
     return
   }
 
-  // Parar compartilhamento: encerra a track publicada e devolve a câmera.
-  const stream = screenStream
+  // Parar compartilhamento: encerra as faixas e devolve a câmera aos peers.
+  if (screenStream) {
+    for (const track of screenStream.getTracks()) track.stop()
+  }
   screenStream = null
   screenTrack = null
 
   useGameStore.getState().setScreenOn(false)
   useMediaStore.getState().setScreenStream(null)
-  void syncLocalPublishing()
-
-  if (stream) {
-    for (const track of stream.getTracks()) {
-      if (track.readyState === 'live') track.stop()
-    }
-  }
+  applyScreenRouting()
 
   const store = useGameStore.getState()
   sendMediaState(store.micOn, store.camOn, false)
@@ -1410,7 +1342,6 @@ export async function setMicEnabled(on: boolean) {
   if (on) void ensureMicrophoneProcessing()
 
   applyLocalMediaState()
-  void syncLocalPublishing()
   const store = useGameStore.getState()
   sendMediaState(store.micOn, store.camOn, store.screenOn)
 }
@@ -1432,13 +1363,12 @@ export async function setCamEnabled(on: boolean) {
       if (!track) useGameStore.getState().setCamOn(false)
     }
   } else {
-    // Encerra a faixa de vídeo para apagar a luz física da câmera e
-    // despublica a track no LiveKit (a tela continua em track separada).
+    // Encerra a faixa de vídeo para apagar a luz física da câmera.
+    // A linha de vídeo continua negociada graças à faixa preta reservada.
     stopCameraTracks()
   }
 
   applyLocalMediaState()
-  void syncLocalPublishing()
   const store = useGameStore.getState()
   sendMediaState(store.micOn, store.camOn, store.screenOn)
 }
@@ -1447,8 +1377,8 @@ export async function setCamEnabled(on: boolean) {
  * Liga/desliga a redução de ruído do microfone local em tempo real.
  *
  * `applyConstraints` reconfigura a faixa já capturada, sem parar a
- * transmissão. A preferência também fica salva e é usada na próxima captura
- * (inclusive no fallback de áudio sem câmera).
+ * transmissão nem renegociar o WebRTC. A preferência também fica salva e é
+ * usada na próxima captura (inclusive no fallback de áudio sem câmera).
  */
 export async function setNoiseSuppressionEnabled(enabled: boolean) {
   useMediaStore.getState().setNoiseSuppression(enabled)
@@ -1475,7 +1405,7 @@ export async function setNoiseSuppressionEnabled(enabled: boolean) {
         // Alguns dispositivos não permitem reconfigurar a faixa; o gate do
         // AudioWorklet continua garantindo a redução de ruído.
         console.warn(
-          '[livekit] não foi possível alterar a redução de ruído do navegador:',
+          '[webrtc] não foi possível alterar a redução de ruído do navegador:',
           error
         )
       }
@@ -1508,36 +1438,13 @@ export function getMediaDebugSnapshot() {
           gateEnabled: useMediaStore.getState().noiseSuppression,
         }
       : null,
-    livekit: livekitRoom
-      ? {
-          state: livekitRoom.state,
-          connected: livekitConnected,
-          identity: connectedIdentity,
-          room: livekitRoom.name,
-          published: {
-            audio: publishedAudio?.mediaStreamTrack.readyState ?? null,
-            camera: publishedCamera?.mediaStreamTrack.readyState ?? null,
-            screen: publishedScreen?.mediaStreamTrack.readyState ?? null,
-          },
-          remoteParticipants: [...livekitRoom.remoteParticipants.values()].map(
-            (participant) => ({
-              id: participant.identity,
-              tracks: [...participant.trackPublications.values()].map(
-                (publication) => ({
-                  sid: publication.trackSid,
-                  source: publication.source,
-                  subscribed: publication.isSubscribed,
-                  muted: publication.isMuted,
-                })
-              ),
-            })
-          ),
-        }
-      : null,
-    remoteStreams: [...remoteStreamEntries.entries()].map(([id, entry]) => ({
+    peers: [...peers.entries()].map(([id, pc]) => ({
       id,
-      audio: entry.audioTrack?.readyState ?? null,
-      video: entry.videoTrack?.readyState ?? null,
+      connectionState: pc.connectionState,
+      iceConnectionState: pc.iceConnectionState,
+      signalingState: pc.signalingState,
+      senders: pc.getSenders().map((sender) => sender.track?.kind ?? null),
+      receivers: pc.getReceivers().map((receiver) => receiver.track.kind),
     })),
   }
 }
@@ -1548,7 +1455,7 @@ export function getMediaDebugSnapshot() {
 
 /** Para as faixas locais e fecha tudo (ao desmontar a tela do jogo). */
 export function teardownMedia() {
-  closeLiveKitConnection(true)
+  closeAllPeers()
   disposeMicrophoneProcessing()
   if (localStream) {
     for (const track of localStream.getTracks()) track.stop()
@@ -1565,77 +1472,77 @@ export function teardownMedia() {
   useGameStore.getState().setScreenOn(false)
 }
 
-/** Fecha a sessão de mídia (compatibilidade com o contrato anterior). */
-export function closeAllPeers() {
-  closeLiveKitConnection(false)
-}
-
 /**
- * Registra os listeners de ciclo de vida da sala uma única vez.
+ * Registra os listeners de sinalização uma única vez.
  * Retorna uma função de limpeza.
  */
 export function startWebRTC() {
+  const onSignal = (payload: {
+    from?: string
+    data?: { type?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }
+  }) => handleSignal(payload)
+
+  // Em queda de rede as conexões antigas morrem junto com os ids de socket.
+  const onDisconnect = () => closeAllPeers()
+
+  // Ao reconectar, o `init` trará os novos ids e o syncPeers cria tudo de novo.
   const onConnect = () => {
-    void ensureLocalMedia().then(() => {
-      if (useGameStore.getState().status !== 'online') return
-      syncPeers()
-    })
+    void ensureLocalMedia()
   }
 
-  const onDisconnect = () => {
-    closeLiveKitConnection(false)
-  }
-
+  socket.on('rtc:signal', onSignal)
   socket.on('disconnect', onDisconnect)
   socket.on('connect', onConnect)
 
-  // Sempre que a lista de IDs mudar (entrou/saiu/reconectou), realinha as
-  // sessões. Comparamos apenas os ids porque posições/mídia mudam a 15 Hz.
+  // Rede de segurança: alguns navegadores não emitem todos os eventos de ICE
+  // (principalmente ao trocar de rede). A varredura garante que uma conexão
+  // morta acabe entrando no fluxo de recuperação.
+  const healthCheck = window.setInterval(() => {
+    if (useGameStore.getState().status !== 'online') return
+
+    for (const [remoteId, pc] of peers) {
+      const connection = pc.connectionState
+      const ice = pc.iceConnectionState
+
+      if (connection === 'failed' || ice === 'failed') {
+        scheduleRecovery(remoteId, pc, 0)
+      } else if (connection === 'disconnected' || ice === 'disconnected') {
+        scheduleRecovery(remoteId, pc, RECOVERY_GRACE_MS)
+      }
+    }
+  }, 5000)
+
+  // Sempre que a lista de IDs mudar (entrou/saiu/reconectou), realinha.
+  // Comparamos apenas os ids porque posições/mídia mudam a 15 Hz e não
+  // devem disparar reconexões desnecessárias.
   const idsSignature = (players: Record<string, unknown>) =>
     Object.keys(players).sort().join('|')
-  const screenSignature = (players: Record<string, { screenOn?: boolean }>) =>
-    Object.keys(players)
-      .filter((id) => players[id]?.screenOn)
-      .sort()
-      .join('|')
 
   let lastIds = idsSignature(useGameStore.getState().players)
-  let lastScreens = screenSignature(useGameStore.getState().players)
 
   const unsubscribe = useGameStore.subscribe((state, previous) => {
     // Mudou quem está por perto: reavalia quem recebe a tela compartilhada.
     if (state.connections !== previous.connections) {
-      recomposeAllRemoteStreams()
+      applyScreenRouting()
     }
 
     if (state.status !== previous.status) {
-      lastIds = idsSignature(state.players)
-      lastScreens = screenSignature(state.players)
-      if (state.status === 'online') {
-        syncPeers()
-      } else {
-        closeLiveKitConnection(false)
-      }
+      lastIds = ''
+      syncPeers()
       return
     }
 
     const ids = idsSignature(state.players)
-    const screens = screenSignature(state.players)
-    if (ids !== lastIds || screens !== lastScreens) {
+    if (ids !== lastIds) {
       lastIds = ids
-      lastScreens = screens
       syncPeers()
-      recomposeAllRemoteStreams()
     }
   })
 
-  // A tela do jogo pode montar depois do `init` já ter mudado o status.
-  if (useGameStore.getState().status === 'online') {
-    syncPeers()
-  }
-
   return () => {
     unsubscribe()
+    window.clearInterval(healthCheck)
+    socket.off('rtc:signal', onSignal)
     socket.off('disconnect', onDisconnect)
     socket.off('connect', onConnect)
   }

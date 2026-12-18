@@ -64,7 +64,7 @@ function UserMessage({
 
 /**
  * ============================================================================
- *  Chat lateral integrado ao servidor Colyseus
+ *  Chat lateral integrado ao Socket.io
  * ============================================================================
  *  - Histórico vem do store (as mensagens chegam do servidor para todos).
  *  - Enter envia; Esc fecha.

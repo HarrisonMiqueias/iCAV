@@ -5,7 +5,7 @@ import { ensureLocalMedia, startWebRTC, syncPeers, teardownMedia } from './webrt
  * ============================================================================
  *  Hook que liga o WebRTC enquanto a tela do jogo está montada
  * ============================================================================
- *  - Inicia o ciclo LiveKit junto com a GameView.
+ *  - Registra a sinalização do Socket.io.
  *  - Garante o stream local (mic + câmera).
  *  - Realinha as conexões quando alguém entra/sai.
  *  - Ao desmontar, para as faixas e fecha as conexões (libera a webcam).

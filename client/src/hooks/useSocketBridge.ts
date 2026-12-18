@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { triggerKnock, triggerPunch } from '../game/knock'
+import { localState } from '../game/localState'
 import { triggerPoop } from '../game/poop'
 import { triggerWave } from '../game/wave'
 import { playCallSound } from '../media/callSound'
 import { setMicEnabled } from '../media/webrtc'
-import { socket, SERVER_URL } from '../socket'
+import { CLIENT_ID, socket, SERVER_URL } from '../socket'
 import { roomLabel, useGameStore } from '../store'
 import type { ChatMessage, PlayerState } from '../types'
 
@@ -64,12 +65,11 @@ interface InitPayload {
 
 /**
  * ============================================================================
- *  Ponte Colyseus -> Store
+ *  Ponte Socket.io -> Store
  * ============================================================================
  *  Registra os listeners uma única vez (App monta este hook) e mantém o store
- *  sincronizado com o servidor. A reconexão é automática: o servidor mantém o
- *  assento reservado por alguns segundos (allowReconnection) e o client ainda
- *  refaz o join com o mesmo `clientId` como fallback.
+ *  sincronizado com o servidor. Também cuida da reconexão automática:
+ *  se o socket cair e voltar, reenviamos o `player:join` com o mesmo nome.
  * ============================================================================
  */
 export function useSocketBridge() {
@@ -245,6 +245,30 @@ export function useSocketBridge() {
       if (message?.id) useGameStore.getState().addMessage(message)
     }
 
+    // Reconexão: o servidor mantém o assento em carência, então reenviamos o
+    // join com o mesmo `clientId` para retomá-lo sem anunciar no chat.
+    const onConnect = () => {
+      const store = useGameStore.getState()
+      if (store.status === 'online' && store.selfName) {
+        socket.emit('player:join', {
+          name: store.selfName,
+          room: store.selfRoom,
+          password: store.selfRoomPassword,
+          clientId: CLIENT_ID,
+          gender: store.selfGender,
+          micOn: store.micOn,
+          camOn: store.camOn,
+          screenOn: store.screenOn,
+          resume: {
+            x: localState.x,
+            z: localState.z,
+            rotation: localState.rotation,
+            seatId: localState.seatId,
+          },
+        })
+      }
+    }
+
     const onConnectError = () => {
       const store = useGameStore.getState()
       if (store.status === 'joining') {
@@ -272,9 +296,10 @@ export function useSocketBridge() {
     socket.on('player:force-mute', onForcedMute)
     socket.on('player:left', onPlayerLeft)
     socket.on('chat:message', onChatMessage)
+    socket.on('connect', onConnect)
     socket.on('connect_error', onConnectError)
 
-    if (!socket.connected) void socket.connect()
+    if (!socket.connected) socket.connect()
 
     return () => {
       socket.off('init', onInit)
@@ -291,6 +316,7 @@ export function useSocketBridge() {
       socket.off('player:force-mute', onForcedMute)
       socket.off('player:left', onPlayerLeft)
       socket.off('chat:message', onChatMessage)
+      socket.off('connect', onConnect)
       socket.off('connect_error', onConnectError)
     }
   }, [])

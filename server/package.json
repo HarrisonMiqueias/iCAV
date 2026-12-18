@@ -3,21 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Servidor multiplayer (Express + Colyseus 0.18 + LiveKit) do iCAV",
+  "description": "Servidor multiplayer (Express + Socket.io) do iCAV",
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js"
   },
   "dependencies": {
-    "@colyseus/core": "^0.18.30",
-    "@colyseus/schema": "^5.0.53",
-    "@colyseus/ws-transport": "^0.18.5",
     "cors": "^2.8.5",
     "express": "^4.21.2",
-    "livekit-server-sdk": "^2.20.2"
+    "socket.io": "^4.8.1"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=18"
   }
 }

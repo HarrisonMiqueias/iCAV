@@ -62,6 +62,7 @@ interface HairBlockProps {
   color: string
   radius?: number
   rotation?: [number, number, number]
+  castShadow?: boolean
 }
 
 /** Bloco de cabelo arredondado: mantém o estilo low-poly em todas as peças. */
@@ -71,6 +72,7 @@ function HairBlock({
   color,
   radius = 0.05,
   rotation,
+  castShadow = false,
 }: HairBlockProps) {
   return (
     <RoundedBox
@@ -79,6 +81,7 @@ function HairBlock({
       smoothness={4}
       position={position}
       rotation={rotation}
+      castShadow={castShadow}
     >
       <meshStandardMaterial color={color} roughness={0.62} />
     </RoundedBox>
@@ -278,13 +281,13 @@ export function PlayerModel({
         {shortSleeve ? (
           <>
             {/* Manga curta: cápsula dá um ombro/braço arredondado */}
-            <mesh position={[0, -0.085, 0]} scale={[1, 1, 1.2]}>
+            <mesh position={[0, -0.085, 0]} scale={[1, 1, 1.2]} castShadow>
               <capsuleGeometry args={[0.083, 0.004, 6, 16]} />
               <meshStandardMaterial color={palette.base} roughness={0.68} />
             </mesh>
 
             {/* Antebraço (pele/parte de baixo) */}
-            <mesh position={[0, -0.27, 0]} scale={[1, 1, 1.3]}>
+            <mesh position={[0, -0.27, 0]} scale={[1, 1, 1.3]} castShadow>
               <capsuleGeometry args={[0.065, 0.09, 6, 16]} />
               <meshStandardMaterial color={palette.dark} roughness={0.75} />
             </mesh>
@@ -292,7 +295,7 @@ export function PlayerModel({
         ) : (
           <>
             {/* Manga comprida: cápsula acompanha o braço sem cantos retos */}
-            <mesh position={[0, -0.17, 0]} scale={[1, 1, 1.33]}>
+            <mesh position={[0, -0.17, 0]} scale={[1, 1, 1.33]} castShadow>
               <capsuleGeometry args={[0.075, 0.19, 6, 16]} />
               <meshStandardMaterial color={palette.base} roughness={0.68} />
             </mesh>
@@ -301,6 +304,7 @@ export function PlayerModel({
             <mesh
               position={[0, -0.345, 0]}
               scale={[0.08, 1, 0.105]}
+              castShadow
             >
               <cylinderGeometry args={[1, 1, 0.05, 20]} />
               <meshStandardMaterial
@@ -312,7 +316,7 @@ export function PlayerModel({
         )}
 
         {/* Mão (esfera, acompanha o pivô do braço) */}
-        <mesh position={[0, -0.385, 0]} scale={[0.92, 0.86, 0.92]}>
+        <mesh position={[0, -0.385, 0]} scale={[0.92, 0.86, 0.92]} castShadow>
           <sphereGeometry args={[0.082, 16, 16]} />
           <meshStandardMaterial color={palette.dark} roughness={0.75} />
         </mesh>
@@ -332,6 +336,7 @@ export function PlayerModel({
           radius={0.08}
           smoothness={4}
           position={[0, -0.125, 0]}
+          castShadow
         >
           <meshStandardMaterial color={outfit.pants} roughness={0.78} />
         </RoundedBox>
@@ -343,6 +348,7 @@ export function PlayerModel({
             radius={0.08}
             smoothness={4}
             position={[0, -0.125, 0]}
+            castShadow
           >
             <meshStandardMaterial color={outfit.pants} roughness={0.78} />
           </RoundedBox>
@@ -351,6 +357,7 @@ export function PlayerModel({
             radius={0.045}
             smoothness={3}
             position={[0, -0.202, 0.025]}
+            castShadow
           >
             <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
           </RoundedBox>
@@ -358,6 +365,7 @@ export function PlayerModel({
             position={[0, -0.237, 0.025]}
             rotation={[Math.PI / 2, 0, 0]}
             scale={[1.57, 1, 0.25]}
+            castShadow
           >
             <capsuleGeometry args={[0.07, 0.17, 6, 20]} />
             <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
@@ -372,6 +380,7 @@ export function PlayerModel({
           radius={0.08}
           smoothness={4}
           position={[0, -0.125, 0]}
+          castShadow
         >
           <meshStandardMaterial color={outfit.pants} roughness={0.78} />
         </RoundedBox>
@@ -383,6 +392,7 @@ export function PlayerModel({
             radius={0.08}
             smoothness={4}
             position={[0, -0.125, 0]}
+            castShadow
           >
             <meshStandardMaterial color={outfit.pants} roughness={0.78} />
           </RoundedBox>
@@ -391,6 +401,7 @@ export function PlayerModel({
             radius={0.045}
             smoothness={3}
             position={[0, -0.202, 0.025]}
+            castShadow
           >
             <meshStandardMaterial color={outfit.shoe} roughness={0.62} />
           </RoundedBox>
@@ -398,6 +409,7 @@ export function PlayerModel({
             position={[0, -0.237, 0.025]}
             rotation={[Math.PI / 2, 0, 0]}
             scale={[1.57, 1, 0.25]}
+            castShadow
           >
             <capsuleGeometry args={[0.07, 0.17, 6, 20]} />
             <meshStandardMaterial color={OUTFIT.sole} roughness={0.8} />
@@ -413,6 +425,7 @@ export function PlayerModel({
         radius={0.13}
         smoothness={4}
         position={[0, 0.775, 0]}
+        castShadow
       >
         <meshStandardMaterial
           color={palette.base}
@@ -458,6 +471,7 @@ export function PlayerModel({
           <mesh
             position={[0, 0.515, 0]}
             scale={[torsoW / 2 + 0.012, 1, torsoD / 2 + 0.012]}
+            castShadow
           >
             <cylinderGeometry args={[1, 1, 0.055, 24]} />
             <meshStandardMaterial color={OUTFIT.belt} roughness={0.6} />
@@ -510,6 +524,7 @@ export function PlayerModel({
             radius={0.09}
             smoothness={4}
             position={[0, 1.08, -0.12]}
+            castShadow
           >
             <meshStandardMaterial color={palette.base} roughness={0.7} />
           </RoundedBox>
@@ -558,6 +573,7 @@ export function PlayerModel({
         radius={0.13}
         smoothness={4}
         position={[0, 1.3, 0]}
+        castShadow
       >
         <meshStandardMaterial color={palette.light} roughness={0.5} />
       </RoundedBox>
@@ -573,6 +589,7 @@ export function PlayerModel({
             radius={0.055}
             position={[0, 1.455, -0.005]}
             color={outfit.hair}
+            castShadow
           />
 
           {/* Franja curta sobre a testa */}
@@ -591,6 +608,7 @@ export function PlayerModel({
                 radius={0.05}
                 position={[0, 1.22, -0.2]}
                 color={outfit.hair}
+                castShadow
               />
 
               {/* Mechas laterais emoldurando o rosto */}
@@ -601,6 +619,7 @@ export function PlayerModel({
                   radius={0.04}
                   position={[x, 1.25, 0.01]}
                   color={outfit.hair}
+                  castShadow
                 />
               ))}
             </>
@@ -614,6 +633,7 @@ export function PlayerModel({
                 radius={0.05}
                 position={[0, 1.31, -0.2]}
                 color={outfit.hair}
+                castShadow
               />
 
               {/* Mechas laterais mais curtas, acompanhando o rosto */}
@@ -624,6 +644,7 @@ export function PlayerModel({
                   radius={0.04}
                   position={[x, 1.31, 0.01]}
                   color={outfit.hair}
+                  castShadow
                 />
               ))}
             </>
@@ -637,6 +658,7 @@ export function PlayerModel({
                 radius={0.045}
                 position={[0, 1.37, -0.195]}
                 color={outfit.hair}
+                castShadow
               />
 
               {/* Rabo de cavalo */}
@@ -646,6 +668,7 @@ export function PlayerModel({
                 position={[0, 1.21, -0.3]}
                 rotation={[-0.18, 0, 0]}
                 color={outfit.hair}
+                castShadow
               />
 
               {/* Elástico do rabo de cavalo */}
@@ -668,6 +691,7 @@ export function PlayerModel({
                 radius={0.05}
                 position={[0, 1.455, -0.005]}
                 color={outfit.hair}
+                castShadow
               />
               <HairBlock
                 args={[0.42, 0.17, 0.06]}
@@ -686,6 +710,7 @@ export function PlayerModel({
                 radius={0.055}
                 position={[0, 1.455, -0.005]}
                 color={outfit.hair}
+                castShadow
               />
               <HairBlock
                 args={[0.28, 0.08, 0.08]}
@@ -711,6 +736,7 @@ export function PlayerModel({
                 radius={0.05}
                 position={[0, 1.46, -0.005]}
                 color={outfit.hair}
+                castShadow
               />
               {[
                 { x: -0.1, y: 1.52, z: -0.01, rot: -0.18 },
@@ -724,6 +750,7 @@ export function PlayerModel({
                   position={[x, y, z]}
                   rotation={[0, 0, rot]}
                   color={outfit.hair}
+                  castShadow
                 />
               ))}
               <HairBlock
