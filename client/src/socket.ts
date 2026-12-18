@@ -1,5 +1,4 @@
 import { io } from 'socket.io-client'
-import { useBattleshipStore } from './battleshipStore'
 import { playCallSound } from './media/callSound'
 import { useGameStore } from './store'
 
@@ -118,7 +117,6 @@ export function joinRoom(name: string, room: string, password: string) {
  */
 export function leaveRoom() {
   if (socket.connected) socket.emit('player:leave')
-  useBattleshipStore.getState().closeMatch()
   useGameStore.getState().leaveRoom()
 }
 
@@ -202,113 +200,3 @@ export function sendChatMessage(text: string) {
   socket.emit('chat:message', { text })
 }
 
-// ---------------------------------------------------------------------------
-// Batalha Naval
-// ---------------------------------------------------------------------------
-
-/** Convida um jogador da mesma sala para uma partida 1x1. */
-export function inviteBattleship(targetId: string) {
-  if (!socket.connected || !targetId) return
-
-  socket.timeout(5000).emit(
-    'battleship:invite',
-    { targetId },
-    (err: unknown, response?: { ok?: boolean; error?: string }) => {
-      const store = useBattleshipStore.getState()
-      if (err) {
-        store.setNotice('Não foi possível enviar o convite. Tente novamente.')
-        return
-      }
-      if (response?.ok === false) {
-        store.setNotice(response.error ?? 'Não foi possível enviar o convite.')
-        return
-      }
-      if (response?.ok) {
-        const player = useGameStore.getState().players[targetId]
-        store.setInviteSent({
-          id: targetId,
-          name: player?.name ?? 'Jogador',
-          color: player?.color,
-        })
-      }
-    }
-  )
-}
-
-/** Aceita ou recusa um convite recebido. */
-export function respondBattleshipInvite(fromId: string, accept: boolean) {
-  if (!socket.connected || !fromId) return
-
-  socket.timeout(5000).emit(
-    'battleship:invite-response',
-    { fromId, accept },
-    (err: unknown, response?: { ok?: boolean; error?: string }) => {
-      const store = useBattleshipStore.getState()
-      store.dismissInvite()
-      if (err) {
-        store.setNotice('O convite expirou.')
-        return
-      }
-      if (response?.ok === false) {
-        store.setNotice(response.error ?? 'O convite expirou.')
-      }
-    }
-  )
-}
-
-/** Cancela um convite enviado que ainda não foi respondido. */
-export function cancelBattleshipInvite(targetId: string) {
-  useBattleshipStore.getState().clearInviteSent()
-  if (!socket.connected || !targetId) return
-  socket.emit('battleship:invite-cancel', { targetId })
-}
-
-/** Confirma a frota posicionada. */
-export function placeBattleshipFleet(
-  matchId: string,
-  ships: Array<{ id: string; cells: Array<{ x: number; y: number }> }>
-) {
-  if (!socket.connected || !matchId) return
-
-  socket.timeout(5000).emit(
-    'battleship:place',
-    { matchId, ships },
-    (err: unknown, response?: { ok?: boolean; error?: string }) => {
-      if (err) {
-        useBattleshipStore
-          .getState()
-          .setNotice('Não foi possível confirmar a frota. Tente novamente.')
-        return
-      }
-      if (response?.ok === false) {
-        useBattleshipStore
-          .getState()
-          .setNotice(response.error ?? 'Posicionamento inválido.')
-      }
-    }
-  )
-}
-
-/** Atira em uma célula do tabuleiro do oponente. */
-export function fireBattleship(matchId: string, x: number, y: number) {
-  if (!socket.connected || !matchId) return
-
-  socket.timeout(5000).emit(
-    'battleship:fire',
-    { matchId, x, y },
-    (err: unknown, response?: { ok?: boolean; error?: string }) => {
-      if (err) return
-      if (response?.ok === false) {
-        useBattleshipStore
-          .getState()
-          .setNotice(response.error ?? 'Não foi possível atirar.')
-      }
-    }
-  )
-}
-
-/** Abandona a partida atual (vitória do oponente). */
-export function leaveBattleship() {
-  if (socket.connected) socket.emit('battleship:leave')
-  useBattleshipStore.getState().closeMatch()
-}

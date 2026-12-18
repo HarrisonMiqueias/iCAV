@@ -217,19 +217,6 @@ export function FemaleIcon({ className = 'h-4 w-4' }: IconProps) {
   )
 }
 
-export function BattleshipIcon({ className = 'h-4 w-4' }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M3 16.5h18l-2.2 3H5.2L3 16.5Z" />
-      <path d="M6 16.5V12h5.5" />
-      <path d="M14.5 16.5V8.5H19V16.5" />
-      <path d="M14.5 11.5H19" />
-      <path d="M9 8.5h3" />
-      <path d="M10.5 8.5V6h-2.5" />
-    </svg>
-  )
-}
-
 export function TargetIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>

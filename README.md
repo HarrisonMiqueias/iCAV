@@ -178,35 +178,6 @@ nenhuma mensagem de "saiu/entrou" é gerada. O botão **Sair** remove na hora
 | `player:left` `{ id }` | Jogador saiu. |
 | `chat:message` | Mensagem de chat (ou mensagem de sistema). |
 
-### Batalha Naval (1×1)
-
-Jogo multiplayer embutido no escritório: **8×8**, 5 navios (porta-aviões,
-encouraçado, cruzador, submarino e destroyer). O desafio é feito pelo botão de
-navio no painel **"Conectado com…"**. O servidor guarda as frotas, valida o
-posicionamento e resolve cada tiro — nenhum cliente recebe a frota do outro.
-Acertou, joga de novo; errou, passa a vez. Vence quem afundar toda a frota
-adversária. A partida é encerrada se um dos dois sair da sala ou reconectar.
-
-| Evento (cliente → servidor) | Descrição |
-| --- | --- |
-| `battleship:invite` `{ targetId }` | Desafia um jogador da mesma sala. |
-| `battleship:invite-response` `{ fromId, accept }` | Aceita ou recusa o convite. |
-| `battleship:invite-cancel` `{ targetId }` | Cancela um convite ainda pendente. |
-| `battleship:place` `{ matchId, ships }` | Envia a frota posicionada (validada no servidor). |
-| `battleship:fire` `{ matchId, x, y }` | Atira em uma célula do tabuleiro inimigo (só no seu turno). |
-| `battleship:leave` | Abandona a partida atual (vitória do oponente). |
-
-| Evento (servidor → cliente) | Descrição |
-| --- | --- |
-| `battleship:invited` `{ fromId, name, color }` | Alguém desafiou você. |
-| `battleship:invite-cancelled` `{ fromId }` | O desafiante cancelou o convite. |
-| `battleship:invite-declined` `{ byId, name }` | O convite enviado foi recusado. |
-| `battleship:start` `{ matchId, selfId, opponent, size, ships }` | Partida criada; começa o posicionamento. |
-| `battleship:placed` `{ matchId }` | Sua frota foi aceita. |
-| `battleship:ready` `{ matchId, turn }` | Os dois posicionaram; começa o turno de `turn`. |
-| `battleship:shot` `{ matchId, by, x, y, result, sunkShip, turn, winnerId }` | Resultado de um tiro (`miss`, `hit` ou `sunk`) para os dois lados. |
-| `battleship:aborted` `{ matchId, reason, winnerId }` | Partida encerrada (saída, reconexão ou desistência). |
-
 ### Como o áudio/vídeo funciona
 
 1. Ao clicar em **Entrar**, o client chama `getUserMedia` (mic + câmera).
