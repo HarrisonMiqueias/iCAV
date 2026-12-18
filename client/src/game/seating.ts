@@ -60,16 +60,30 @@ function buildSeats(): Seat[] {
     })
   }
 
+  // --- Segunda fileira de estações (rotação 0: cadeira ao norte) -----------
+  for (const [i, x] of [8.0, 11.4, 14.8].entries()) {
+    seats.push({
+      id: `desk-chair-${i + 4}`,
+      kind: 'chair',
+      x,
+      z: -10.2 - 1.2,
+      rotation: 0,
+      height: 0.51,
+    })
+  }
+
   // --- Cadeiras da mesa de reunião (centro -12.5, -12.5) -------------------
   const conferenceChairs: Array<{ x: number; z: number; rotation: number }> = [
-    { x: -1.7, z: -1.8, rotation: 0 },
-    { x: 0, z: -1.8, rotation: 0 },
-    { x: 1.7, z: -1.8, rotation: 0 },
-    { x: -1.7, z: 1.8, rotation: PI },
-    { x: 0, z: 1.8, rotation: PI },
-    { x: 1.7, z: 1.8, rotation: PI },
-    { x: -3.4, z: 0, rotation: PI / 2 },
-    { x: 3.4, z: 0, rotation: -PI / 2 },
+    { x: -2.1, z: -1.95, rotation: 0 },
+    { x: -0.7, z: -1.95, rotation: 0 },
+    { x: 0.7, z: -1.95, rotation: 0 },
+    { x: 2.1, z: -1.95, rotation: 0 },
+    { x: -2.1, z: 1.95, rotation: PI },
+    { x: -0.7, z: 1.95, rotation: PI },
+    { x: 0.7, z: 1.95, rotation: PI },
+    { x: 2.1, z: 1.95, rotation: PI },
+    { x: -3.5, z: 0, rotation: PI / 2 },
+    { x: 3.5, z: 0, rotation: -PI / 2 },
   ]
   for (const [i, chair] of conferenceChairs.entries()) {
     seats.push({

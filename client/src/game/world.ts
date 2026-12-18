@@ -33,7 +33,7 @@ export const PROXIMITY_RADIUS = 3.0
 export const MAX_NAME_LENGTH = 18
 
 /**
- * Zonas privadas (ampliadas: 11x11, antes 8x8).
+ * Zonas privadas (Sala de Reunião ampliada para 13x13).
  * - Sala de Reunião: canto noroeste (X/Z negativos).
  * - Área de Café: canto sudeste (X/Z positivos).
  */
@@ -45,8 +45,8 @@ export const ZONES: Zone[] = [
     accent: '#5f4494',
     x: -12.5,
     z: -12.5,
-    width: 11,
-    depth: 11,
+    width: 13,
+    depth: 13,
   },
   {
     id: 'cafe',
@@ -63,8 +63,8 @@ export const ZONES: Zone[] = [
 /**
  * Paredes e obstáculos.
  *
- * A Sala de Reunião (centro -12.5, -12.5; 11x11) tem paredes nos quatro
- * lados, com uma porta (vão) de 2.2 unidades na parede leste (X = -7).
+ * A Sala de Reunião (centro -12.5, -12.5; 13x13) tem paredes nos quatro
+ * lados, com uma porta (vão) de 2.2 unidades na parede leste (X = -6).
  * A Área de Café (centro 12.5, 12.5; 11x11) tem uma divisória baixa ao norte,
  * com vão central, além do balcão em L e dos móveis de estar.
  *
@@ -74,21 +74,21 @@ export const ZONES: Zone[] = [
  * sem serem renderizados duas vezes.
  */
 export const WALLS: Wall[] = [
-  // --- Sala de Reunião (centro -12.5, -12.5; 11x11) -----------------------
+  // --- Sala de Reunião (centro -12.5, -12.5; 13x13) -----------------------
   // Parede norte
-  { x: -12.5, z: -18, width: 11.2, depth: 0.2, height: 1.8, color: '#d3c2ee' },
+  { x: -12.5, z: -19, width: 13.2, depth: 0.2, height: 1.8, color: '#d3c2ee' },
   // Parede oeste
-  { x: -18, z: -12.5, width: 0.2, depth: 11.2, height: 1.8, color: '#d3c2ee' },
+  { x: -19, z: -12.5, width: 0.2, depth: 13.2, height: 1.8, color: '#d3c2ee' },
   // Parede sul
-  { x: -12.5, z: -7, width: 11.2, depth: 0.2, height: 1.8, color: '#d3c2ee' },
+  { x: -12.5, z: -6, width: 13.2, depth: 0.2, height: 1.8, color: '#d3c2ee' },
   // Parede leste - trecho superior (porta central de 2.2)
-  { x: -7, z: -15.85, width: 0.2, depth: 4.5, height: 1.8, color: '#d3c2ee' },
+  { x: -6, z: -16.3, width: 0.2, depth: 5.4, height: 1.8, color: '#d3c2ee' },
   // Parede leste - trecho inferior (depois da porta)
-  { x: -7, z: -9.15, width: 0.2, depth: 4.5, height: 1.8, color: '#d3c2ee' },
+  { x: -6, z: -8.7, width: 0.2, depth: 5.4, height: 1.8, color: '#d3c2ee' },
   // Mesa de reunião (colisão; visual em Decor.tsx)
-  { x: -12.5, z: -12.5, width: 5.4, depth: 2.5, height: 0.86, visible: false },
+  { x: -12.5, z: -12.5, width: 6.2, depth: 2.8, height: 0.86, visible: false },
   // Aparador lateral (credenza)
-  { x: -17.5, z: -12.5, width: 0.62, depth: 3.5, height: 1.0, visible: false },
+  { x: -18.4, z: -12.5, width: 0.62, depth: 3.5, height: 1.0, visible: false },
 
   // --- Área de Café (centro 12.5, 12.5; 11x11) ---------------------------
   // Divisória norte - trecho esquerdo
@@ -115,10 +115,14 @@ export const WALLS: Wall[] = [
   { x: 10.7, z: 17.5, width: 2.4, depth: 0.5, height: 0.9, visible: false },
 
   // --- Escritório aberto (canto nordeste) --------------------------------
-  // Três estações de trabalho
+  // Primeira fileira de estações de trabalho
   { x: 9.6, z: -15.0, width: 2.2, depth: 1.1, height: 0.78, visible: false },
   { x: 13.0, z: -15.0, width: 2.2, depth: 1.1, height: 0.78, visible: false },
   { x: 16.4, z: -15.0, width: 2.2, depth: 1.1, height: 0.78, visible: false },
+  // Segunda fileira de estações de trabalho
+  { x: 8.0, z: -10.2, width: 2.2, depth: 1.1, height: 0.78, visible: false },
+  { x: 11.4, z: -10.2, width: 2.2, depth: 1.1, height: 0.78, visible: false },
+  { x: 14.8, z: -10.2, width: 2.2, depth: 1.1, height: 0.78, visible: false },
   // Armário alto com impressora em cima
   { x: 17.8, z: -9.5, width: 0.6, depth: 3.0, height: 1.2, visible: false },
 

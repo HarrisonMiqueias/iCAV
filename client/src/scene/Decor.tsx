@@ -429,42 +429,57 @@ function Workstation({
 /** Mesa longa da sala de reunião, com cadeiras e objetos de reunião. */
 function ConferenceTable({ position }: { position: Vec3 }) {
   const chairs: Array<{ x: number; z: number; rotation: number; color: string }> = [
-    { x: -1.7, z: -1.8, rotation: 0, color: '#5b8fc9' },
-    { x: 0, z: -1.8, rotation: 0, color: '#4f9d8b' },
-    { x: 1.7, z: -1.8, rotation: 0, color: '#8c6cc9' },
-    { x: -1.7, z: 1.8, rotation: Math.PI, color: '#4f9d8b' },
-    { x: 0, z: 1.8, rotation: Math.PI, color: '#5b8fc9' },
-    { x: 1.7, z: 1.8, rotation: Math.PI, color: '#8c6cc9' },
-    { x: -3.4, z: 0, rotation: Math.PI / 2, color: '#3f7f8a' },
-    { x: 3.4, z: 0, rotation: -Math.PI / 2, color: '#3f7f8a' },
+    // Lado norte
+    { x: -2.1, z: -1.95, rotation: 0, color: '#5b8fc9' },
+    { x: -0.7, z: -1.95, rotation: 0, color: '#4f9d8b' },
+    { x: 0.7, z: -1.95, rotation: 0, color: '#8c6cc9' },
+    { x: 2.1, z: -1.95, rotation: 0, color: '#d9a441' },
+    // Lado sul
+    { x: -2.1, z: 1.95, rotation: Math.PI, color: '#4f9d8b' },
+    { x: -0.7, z: 1.95, rotation: Math.PI, color: '#5b8fc9' },
+    { x: 0.7, z: 1.95, rotation: Math.PI, color: '#d9a441' },
+    { x: 2.1, z: 1.95, rotation: Math.PI, color: '#8c6cc9' },
+    // Cabeceiras
+    { x: -3.5, z: 0, rotation: Math.PI / 2, color: '#3f7f8a' },
+    { x: 3.5, z: 0, rotation: -Math.PI / 2, color: '#3f7f8a' },
   ]
 
   return (
     <group position={position}>
+      {/* Cadeiras ao redor da mesa */}
+      {chairs.map((chair, index) => (
+        <OfficeChair
+          key={index}
+          position={[chair.x, 0, chair.z]}
+          rotation={chair.rotation}
+          color={chair.color}
+        />
+      ))}
+
       {/* Tampo */}
       <mesh position={[0, 0.78, 0]} castShadow receiveShadow>
-        <boxGeometry args={[5.4, 0.16, 2.5]} />
+        <boxGeometry args={[6.2, 0.16, 2.8]} />
         <meshStandardMaterial color="#c99d72" roughness={0.65} />
         <Edges color="#8a5c3b" threshold={15} />
       </mesh>
 
       {/* Painéis de apoio */}
-      <mesh position={[-2.2, 0.36, 0]} castShadow>
-        <boxGeometry args={[0.18, 0.72, 1.9]} />
+      <mesh position={[-2.6, 0.36, 0]} castShadow>
+        <boxGeometry args={[0.18, 0.72, 2.1]} />
         <meshStandardMaterial color="#8a5c3b" roughness={0.75} />
       </mesh>
-      <mesh position={[2.2, 0.36, 0]} castShadow>
-        <boxGeometry args={[0.18, 0.72, 1.9]} />
+      <mesh position={[2.6, 0.36, 0]} castShadow>
+        <boxGeometry args={[0.18, 0.72, 2.1]} />
         <meshStandardMaterial color="#8a5c3b" roughness={0.75} />
       </mesh>
 
       {/* Objetos de reunião */}
-      <Laptop position={[-1.5, 0.86, 0.1]} rotation={0.2} />
-      <Laptop position={[1.1, 0.86, -0.15]} rotation={-0.5} />
-      <Mug position={[-0.55, 0.86, 0.55]} />
-      <Mug position={[0.35, 0.86, 0.55]} color="#dce7ee" />
-      <Mug position={[1.8, 0.86, 0.5]} color="#efe0cf" />
-      <Mug position={[-2.0, 0.86, -0.5]} color="#efe0cf" />
+      <Laptop position={[-2.0, 0.86, 0.1]} rotation={0.2} />
+      <Laptop position={[1.6, 0.86, -0.15]} rotation={-0.5} />
+      <Mug position={[-0.8, 0.86, 0.65]} />
+      <Mug position={[0.35, 0.86, 0.65]} color="#dce7ee" />
+      <Mug position={[2.1, 0.86, 0.55]} color="#efe0cf" />
+      <Mug position={[-2.3, 0.86, -0.6]} color="#efe0cf" />
       {/* Speakerphone central */}
       <mesh position={[0, 0.88, 0]} castShadow>
         <cylinderGeometry args={[0.2, 0.22, 0.06, 16]} />
@@ -1219,20 +1234,21 @@ export function Decor() {
       {/* ---------------------------------------------------------------- */}
       <Rug
         position={[-12.5, 0, -12.5]}
-        width={8.6}
-        depth={5.8}
+        width={10.6}
+        depth={7.2}
         color="#cdbce6"
         border="#b09fd0"
       />
       <ConferenceTable position={[-12.5, 0, -12.5]} />
-      <Whiteboard position={[-12.5, 1.0, -17.84]} />
-      <WallDisplay position={[-12.5, 1.05, -7.14]} rotation={Math.PI} />
-      <WallArt position={[-16.2, 1.28, -7.14]} rotation={Math.PI} />
-      <WallClock position={[-9.0, 1.38, -7.14]} rotation={Math.PI} />
-      <Credenza position={[-17.5, 0, -12.5]} />
+      <Whiteboard position={[-12.5, 1.0, -18.84]} />
+      <WallDisplay position={[-12.5, 1.05, -6.14]} rotation={Math.PI} />
+      <WallArt position={[-16.2, 1.28, -6.14]} rotation={Math.PI} />
+      <WallClock position={[-9.0, 1.38, -6.14]} rotation={Math.PI} />
+      <Credenza position={[-18.4, 0, -12.5]} />
       <Plant position={[-17.1, 0, -17.1]} scale={0.85} />
-      <PendantLamp position={[-14.0, 0, -12.5]} color="#c9b6ec" />
-      <PendantLamp position={[-11.0, 0, -12.5]} color="#c9b6ec" />
+      <PendantLamp position={[-16.0, 0, -12.5]} color="#c9b6ec" />
+      <PendantLamp position={[-12.5, 0, -12.5]} color="#c9b6ec" />
+      <PendantLamp position={[-9.0, 0, -12.5]} color="#c9b6ec" />
 
       {/* ---------------------------------------------------------------- */}
       {/* Área de Café (centro 12.5, 12.5)                                  */}
@@ -1300,9 +1316,9 @@ export function Decor() {
       {/* Escritório aberto (canto nordeste)                                */}
       {/* ---------------------------------------------------------------- */}
       <Rug
-        position={[13.0, 0, -14.2]}
-        width={9.0}
-        depth={3.2}
+        position={[13.0, 0, -12.6]}
+        width={9.6}
+        depth={9.2}
         color="#cdd6c9"
         border="#a9b89b"
         rotation={0}
@@ -1322,9 +1338,25 @@ export function Decor() {
         rotation={Math.PI}
         chairColor="#8c6cc9"
       />
+      <Workstation
+        position={[8.0, 0, -10.2]}
+        rotation={0}
+        chairColor="#d9a441"
+      />
+      <Workstation
+        position={[11.4, 0, -10.2]}
+        rotation={0}
+        chairColor="#5b8fc9"
+      />
+      <Workstation
+        position={[14.8, 0, -10.2]}
+        rotation={0}
+        chairColor="#4f9d8b"
+      />
       <StorageCabinet position={[17.8, 0, -9.5]} />
       <Plant position={[18.2, 0, -17.4]} scale={0.8} />
       <PendantLamp position={[13.0, 0, -15.0]} color="#b8c6d6" />
+      <PendantLamp position={[11.4, 0, -10.2]} color="#b8c6d6" />
 
       {/* ---------------------------------------------------------------- */}
       {/* Lounge / leitura (canto sudoeste)                                 */}

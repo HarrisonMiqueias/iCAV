@@ -1,12 +1,14 @@
 import { useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { useBattleshipStore } from '../battleshipStore'
 import {
   resolvePlayerVolume,
   useMediaStore,
 } from '../media/mediaStore'
-import { forceMutePlayer } from '../socket'
+import { forceMutePlayer, inviteBattleship } from '../socket'
 import { useGameStore } from '../store'
 import {
+  BattleshipIcon,
   MicIcon,
   MicOffIcon,
   SignalIcon,
@@ -54,6 +56,10 @@ export function ConnectionsPanel() {
         Object.values(state.players).map((player) => [player.id, player.micOn])
       )
     )
+  )
+  const inMatch = useBattleshipStore((state) => Boolean(state.match))
+  const busyInviting = useBattleshipStore((state) =>
+    Boolean(state.inviteSentTo)
   )
 
   // Último volume > 0 de cada jogador: permite desmutar voltando ao valor
@@ -181,6 +187,27 @@ export function ConnectionsPanel() {
                     ) : (
                       <MicOffIcon className="h-3.5 w-3.5" />
                     )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => inviteBattleship(connection.id)}
+                    disabled={inMatch || busyInviting}
+                    aria-label={`Desafiar ${connection.name} para Batalha Naval`}
+                    title={
+                      inMatch
+                        ? 'Você já está em uma partida'
+                        : busyInviting
+                          ? 'Aguarde a resposta do convite enviado'
+                          : `Desafiar ${connection.name} para Batalha Naval`
+                    }
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition ${
+                      inMatch || busyInviting
+                        ? 'cursor-default bg-stone-100 text-stone-400'
+                        : 'bg-sky-100 text-sky-700 hover:bg-sky-200'
+                    }`}
+                  >
+                    <BattleshipIcon className="h-3.5 w-3.5" />
                   </button>
 
                   <input
