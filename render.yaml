@@ -1,8 +1,14 @@
-# Blueprint do Render para o servidor Socket.io do iCAV.
+# Blueprint do Render para o servidor Colyseus do iCAV.
 #
-# O client (Vite) vai para a Vercel; este arquivo cria apenas o backend, que
-# precisa de uma conexão WebSocket persistente — algo que o Vercel Functions
-# não oferece.
+# O client (Vite) vai para a Vercel; este arquivo cria apenas o backend
+# (Express + Colyseus 0.18), que precisa de uma conexão WebSocket persistente
+# — algo que o Vercel Functions não oferece.
+#
+# A mídia (áudio/vídeo/tela) passa por um servidor LiveKit separado. Configure
+# LIVEKIT_URL (wss://...), LIVEKIT_API_KEY e LIVEKIT_API_SECRET abaixo (ou
+# use o LiveKit Cloud). Sem essas variáveis o servidor usa os padrões de
+# desenvolvimento (ws://localhost:7880, devkey/secret), que não funcionam em
+# produção.
 #
 # Como usar: Render → New → Blueprint → selecione este repositório.
 # Depois copie a URL pública (https://SEU-SERVICO.onrender.com) e configure
@@ -19,3 +25,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false

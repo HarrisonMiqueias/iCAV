@@ -84,7 +84,7 @@ function AudioSettingsPanel({ onClose }: { onClose: () => void }) {
   const percent = Math.round(remoteVolume * 100)
 
   return (
-    <div className="absolute bottom-full left-1/2 z-40 mb-3 w-72 -translate-x-1/2 animate-fade-in rounded-2xl border border-white/70 bg-white/95 p-3 text-stone-700 shadow-2xl shadow-stone-900/20 backdrop-blur-xl">
+    <div className="absolute bottom-full left-1/2 z-40 mb-3 w-72 -translate-x-1/2 animate-fade-in rounded-2xl border border-white/70 bg-white/95 p-3 text-stone-700 shadow-2xl shadow-stone-900/20">
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-stone-500">
           Áudio

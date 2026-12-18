@@ -135,7 +135,7 @@ export function ScreenShareOverlay() {
             setDismissed({})
             setSelectedId(sharers[0].id)
           }}
-          className="pointer-events-auto flex max-w-[min(92vw,420px)] items-center gap-2 rounded-full border border-amber-300 bg-amber-50/95 px-4 py-2 text-xs font-semibold text-amber-900 shadow-lg shadow-stone-900/20 backdrop-blur transition hover:bg-amber-100"
+          className="pointer-events-auto flex max-w-[min(92vw,420px)] items-center gap-2 rounded-full border border-amber-300 bg-amber-50/95 px-4 py-2 text-xs font-semibold text-amber-900 shadow-lg shadow-stone-900/20 transition hover:bg-amber-100"
         >
           <ScreenIcon className="h-4 w-4 shrink-0" />
           <span className="truncate">
@@ -154,7 +154,7 @@ export function ScreenShareOverlay() {
     >
       {/* Fundo escurecido: foca a atenção na tela compartilhada. */}
       {!isFullscreen && (
-        <div className="absolute inset-0 bg-stone-950/55 backdrop-blur-sm" />
+        <div className="absolute inset-0 bg-stone-950/55" />
       )}
 
       <div

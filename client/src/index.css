@@ -51,11 +51,11 @@ canvas {
    -------------------------------------------------------------------------- */
 @layer components {
   .glass {
-    @apply rounded-2xl border border-white/70 bg-white/80 text-stone-800 shadow-2xl shadow-stone-900/15 backdrop-blur-xl;
+    @apply rounded-2xl border border-white/70 bg-white/90 text-stone-800 shadow-2xl shadow-stone-900/15;
   }
 
   .glass-soft {
-    @apply rounded-xl border border-white/60 bg-white/60 text-stone-700 backdrop-blur-md;
+    @apply rounded-xl border border-white/60 bg-white/80 text-stone-700;
   }
 
   .icon-button {

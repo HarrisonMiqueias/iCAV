@@ -58,7 +58,7 @@ export function SelfPreview({ onExpand }: SelfPreviewProps) {
   return (
     <div
       data-self-preview
-      className={`group pointer-events-auto overflow-hidden rounded-xl border border-white/70 bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur ${
+      className={`group pointer-events-auto overflow-hidden rounded-xl border border-white/70 bg-white/90 shadow-xl shadow-stone-900/15 ${
         showingScreen ? 'w-64' : 'w-44'
       }`}
     >

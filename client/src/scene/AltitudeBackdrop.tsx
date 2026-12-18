@@ -23,7 +23,7 @@ export function AltitudeBackdrop() {
         className="absolute -inset-[7%] bg-cover bg-center"
         style={{
           backgroundImage: "url('/backdrops/altitude.svg')",
-          filter: 'blur(8px) saturate(1.03)',
+          filter: 'saturate(1.03)',
         }}
       />
 

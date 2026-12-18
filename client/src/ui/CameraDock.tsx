@@ -138,7 +138,7 @@ function RemoteCameraTile({
     <div
       data-nearby-camera={player.id}
       style={{ borderColor: `${player.color}88` }}
-      className="group pointer-events-auto w-28 overflow-hidden rounded-xl border bg-white/75 shadow-xl shadow-stone-900/15 backdrop-blur sm:w-36"
+      className="group pointer-events-auto w-28 overflow-hidden rounded-xl border bg-white/90 shadow-xl shadow-stone-900/15 sm:w-36"
     >
       <button
         type="button"
@@ -306,7 +306,7 @@ function ExpandedCamera({ id, onClose }: ExpandedCameraProps) {
     <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
       {/* Fundo escurecido: clique fora fecha. */}
       <div
-        className="absolute inset-0 bg-stone-950/60 backdrop-blur-sm"
+        className="absolute inset-0 bg-stone-950/60"
         onClick={onClose}
         aria-hidden
       />

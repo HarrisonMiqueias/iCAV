@@ -25,7 +25,7 @@ export function NameTag({ name, color, micOn, camOn, isSelf }: NameTagProps) {
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
       <div className="flex flex-col items-center gap-1">
-        <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/80 bg-white/90 px-2.5 py-1 shadow-md shadow-stone-900/15 backdrop-blur-sm">
+        <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/80 bg-white/95 px-2.5 py-1 shadow-md shadow-stone-900/15">
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: color }}

@@ -79,7 +79,7 @@ function ZoneLabel({ zone }: { zone: Zone }) {
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
       <div
-        className="flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/85 px-2.5 py-1 shadow-sm shadow-stone-900/10 backdrop-blur-sm"
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/95 px-2.5 py-1 shadow-sm shadow-stone-900/10"
         style={{ borderColor: `${zone.accent}55` }}
       >
         <span

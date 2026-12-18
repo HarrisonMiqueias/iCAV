@@ -5,7 +5,7 @@
 /** Gênero do avatar escolhido na tela de entrada. */
 export type Gender = 'male' | 'female'
 
-/** Estado de um jogador, exatamente como trafega pelo Socket.io. */
+/** Estado de um jogador, no formato sincronizado pelo Colyseus. */
 export interface PlayerState {
   id: string
   name: string

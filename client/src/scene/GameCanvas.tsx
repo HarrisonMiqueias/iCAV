@@ -1,5 +1,5 @@
-import { Suspense } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Suspense, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { COLORS } from '../game/world'
 import { CameraRig } from './CameraRig'
@@ -9,6 +9,25 @@ import { Ground } from './Ground'
 import { Players } from './Players'
 import { Poops } from './Poops'
 import { Walls } from './Walls'
+
+/**
+ * Atualiza o shadow map a ~8 Hz em vez de 60 Hz. O cenário é quase estático;
+ * só os avatares mudam de posição, então esse atraso é imperceptível e corta
+ * boa parte do custo de renderização por frame.
+ */
+function ShadowScheduler() {
+  const gl = useThree((state) => state.gl)
+  const elapsed = useRef(0)
+
+  useFrame((_, delta) => {
+    elapsed.current += Math.min(delta, 0.1)
+    if (elapsed.current < 0.12) return
+    elapsed.current = 0
+    gl.shadowMap.needsUpdate = true
+  })
+
+  return null
+}
 
 /**
  * ============================================================================
@@ -23,7 +42,7 @@ import { Walls } from './Walls'
 export function GameCanvas() {
   return (
     <Canvas
-      shadows
+      shadows="percentage"
       orthographic
       camera={{
         position: [18, 18, 18],
@@ -31,15 +50,20 @@ export function GameCanvas() {
         near: 0.1,
         far: 220,
       }}
-      dpr={[1, 1.75]}
+      dpr={[1, 1.25]}
       gl={{
-        antialias: true,
+        antialias: false,
         // O fundo do canvas é transparente para o degradê quente do CSS
         // aparecer atrás da cena.
         alpha: true,
         powerPreference: 'high-performance',
         // Expoe um pouco menos a cena para as cores não ficarem lavadas.
         toneMappingExposure: 0.92,
+      }}
+      onCreated={({ gl }) => {
+        // Sombras controladas manualmente pelo ShadowScheduler.
+        gl.shadowMap.autoUpdate = false
+        gl.shadowMap.needsUpdate = true
       }}
       className="absolute inset-0"
     >
@@ -59,7 +83,7 @@ export function GameCanvas() {
         intensity={1.35}
         color="#fff0d4"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[512, 512]}
         shadow-camera-left={-22}
         shadow-camera-right={22}
         shadow-camera-top={22}
@@ -104,6 +128,8 @@ export function GameCanvas() {
         <Poops />
         <Players />
       </Suspense>
+
+      <ShadowScheduler />
 
       <OrbitControls
         makeDefault
